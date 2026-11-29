@@ -32,6 +32,36 @@ export const CHANNEL_CATEGORIES: ChannelCategory[] = [
   { id: 'variedades', label: 'Documentários & Variedades', icon: '🌍' },
 ]
 
+const DIONEYFLIX_EBTV_BASE = 'https://4d31568ae9a8a68abe8cf65567b1b1f5.ebtv.lat'
+
+function buildChannelServers(slug: string, altSlug?: string): Channel['servers'] {
+  const ebtvSlug = slug === 'sbt' ? 'sbtsp' : slug === 'tvcultura' ? 'cultura' : slug
+  const ebtvUrl = `${DIONEYFLIX_EBTV_BASE}/${ebtvSlug}`
+  const servers: Channel['servers'] = [
+    {
+      name: 'Servidor 1 (DioneyFlix Direct HD)',
+      url: ebtvUrl,
+      type: 'iframe',
+    },
+    {
+      name: 'Servidor 2 (RDEmbed Ultra HD)',
+      url: `https://v1.rdembed.online/${slug}`,
+      type: 'iframe',
+    },
+    {
+      name: 'Servidor 3 (SuperFlix Live)',
+      url: `https://superflixapi.boats/canal/${altSlug || slug}`,
+      type: 'iframe',
+    },
+    {
+      name: 'Servidor 4 (DioneyFlix Proxy)',
+      url: `/api/player/proxy?url=${encodeURIComponent(ebtvUrl)}`,
+      type: 'iframe',
+    },
+  ]
+  return servers
+}
+
 export const CHANNELS_DATA: Channel[] = [
   // ==================== CANAIS ABERTOS ====================
   {
@@ -45,23 +75,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Programação Nacional & Futebol Ao Vivo',
     tags: ['Aberto', 'Novelas', 'Futebol', 'Jornalismo', 'Globo'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=globo-sp',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/globo-sp',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (Alternativo)',
-        url: 'https://megacanais.com/embed/globo-sp',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('globosp'),
   },
   {
     id: 'globo-rj',
@@ -73,18 +87,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Transmissão da TV Globo Rio de Janeiro com foco no Campeonato Carioca e jornalismo regional.',
     currentProgram: 'RJ TV & Campeonato Carioca',
     tags: ['Aberto', 'Rio de Janeiro', 'Futebol', 'Globo'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=globo-rj',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/globo-rj',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('globorj'),
   },
   {
     id: 'sbt',
@@ -97,18 +100,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Programa Silvio Santos & Champions League',
     tags: ['Aberto', 'Auditório', 'Desenhos', 'SBT'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=sbt',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/sbt',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('sbt'),
   },
   {
     id: 'record-tv',
@@ -120,18 +112,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Jornalismo factual, novelas consagradas, realities shows como A Fazenda e Paulistão.',
     currentProgram: 'Jornal da Record & Paulistão Ao Vivo',
     tags: ['Aberto', 'Jornalismo', 'Reality', 'Paulistão'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=record',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/record',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('recordsp'),
   },
   {
     id: 'band',
@@ -144,18 +125,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Fórmula 1 & Jogo Aberto',
     tags: ['Aberto', 'Fórmula 1', 'Futebol', 'Band'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=band',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/band',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('bandsp'),
   },
   {
     id: 'tv-cultura',
@@ -167,18 +137,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Referência em educação, Roda Viva, programas infantis premiados e transmissões culturais.',
     currentProgram: 'Roda Viva & Cultura Clássica',
     tags: ['Aberto', 'Educativo', 'Debates', 'Cultura'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=tvcultura',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/tvcultura',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('tvcultura'),
   },
   {
     id: 'redetv',
@@ -190,18 +149,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Entretenimento, esportes, NFL, SuperPop e programas jornalísticos ao vivo.',
     currentProgram: 'NFL & Entretenimento',
     tags: ['Aberto', 'NFL', 'Variedades'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=redetv',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/redetv',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('redetv'),
   },
 
   // ==================== ESPORTES ====================
@@ -216,23 +164,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Brasileirão & Tá na Área',
     tags: ['Esporte', 'Futebol', 'SporTV', 'Ao Vivo'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=sportv',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/sportv',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (MegaCanais)',
-        url: 'https://megacanais.com/embed/sportv',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('sportv'),
   },
   {
     id: 'sportv-2',
@@ -244,18 +176,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Transmissões esportivas simultâneas, automobilismo, basquete NBB e atletismo.',
     currentProgram: 'NBB Basquete & Automobilismo',
     tags: ['Esporte', 'Basquete', 'Futebol'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=sportv2',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/sportv2',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('sportv2'),
   },
   {
     id: 'sportv-3',
@@ -267,18 +188,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Esportes radicais, tênis mundial, surfe WSL e eventos internacionais ao vivo.',
     currentProgram: 'Tênis ATP & Surfe WSL',
     tags: ['Esporte', 'Tênis', 'Surfe'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=sportv3',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/sportv3',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('sportv3'),
   },
   {
     id: 'premiere-clubes',
@@ -291,23 +201,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Futebol Ao Vivo - Brasileirão Série A',
     tags: ['Futebol', 'Premiere', 'Brasileirão', 'Pay-Per-View'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=premiere-clubes',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/premiere-clubes',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (MegaCanais)',
-        url: 'https://megacanais.com/embed/premiere-clubes',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('premiere', 'premiere-2'),
   },
   {
     id: 'espn-brasil',
@@ -320,18 +214,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Premier League & Linha de Passe',
     tags: ['Esporte', 'Premier League', 'Libertadores', 'ESPN'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=espn-brasil',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/espn-brasil',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('espn'),
   },
   {
     id: 'espn-2',
@@ -343,18 +226,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Futebol europeu, NBA, tênis Grand Slam e SportsCenter.',
     currentProgram: 'NBA Ao Vivo & SportsCenter',
     tags: ['Esporte', 'NBA', 'Tênis', 'Europa'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=espn2',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/espn2',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('espn2'),
   },
   {
     id: 'espn-4',
@@ -366,18 +238,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Libertadores, Sul-Americana, Moto GP e NHL.',
     currentProgram: 'Libertadores & Moto GP',
     tags: ['Esporte', 'Libertadores', 'MotoGP'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=espn4',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/espn4',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('espn4'),
   },
   {
     id: 'bandsports',
@@ -389,18 +250,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Tênis Roland Garros, automobilismo Stock Car, motocross e debates esportivos.',
     currentProgram: 'Stock Car & Roland Garros',
     tags: ['Esporte', 'Automobilismo', 'Tênis'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=bandsports',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/bandsports',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('bandsports'),
   },
   {
     id: 'tnt-sports',
@@ -412,18 +262,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Casa oficial da UEFA Champions League, Paulistão e Brasileirão.',
     currentProgram: 'UEFA Champions League Ao Vivo',
     tags: ['Esporte', 'Champions League', 'Paulistão'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=tnt',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/tnt',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('tnt'),
   },
   {
     id: 'combate',
@@ -435,18 +274,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'UFC ao vivo, Boxe internacional, Jiu-Jitsu e artes marciais 24 horas por dia.',
     currentProgram: 'UFC Fight Night & Especial Boxe',
     tags: ['Luta', 'UFC', 'Boxe', 'Jiu-Jitsu'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=combate',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/combate',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('combate'),
   },
 
   // ==================== FILMES & SÉRIES ====================
@@ -461,23 +289,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Séries Originais & Estreias de Cinema',
     tags: ['Cinema', 'HBO', 'Séries', 'Originais'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=hbo',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/hbo',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (MegaCanais)',
-        url: 'https://megacanais.com/embed/hbo',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('hbo'),
   },
   {
     id: 'hbo-2',
@@ -489,18 +301,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Maratonas de séries HBO dubladas e grandes produções de Hollywood.',
     currentProgram: 'Maratona Séries HBO',
     tags: ['Cinema', 'Séries', 'Dublado'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=hbo2',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/hbo2',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('hbo2'),
   },
   {
     id: 'telecine-premium',
@@ -513,23 +314,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Superestreia Telecine',
     tags: ['Cinema', 'Estreias', 'Telecine', 'Blockbusters'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=telecine-premium',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/telecine-premium',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (MegaCanais)',
-        url: 'https://megacanais.com/embed/telecine-premium',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('telecinepremium'),
   },
   {
     id: 'telecine-action',
@@ -541,18 +326,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Muita adrenalina com filmes de ação, suspense, explosões e ficção científica.',
     currentProgram: 'Festival Ação Máxima',
     tags: ['Ação', 'Suspense', 'Telecine'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=telecine-action',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/telecine-action',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('telecineaction'),
   },
   {
     id: 'telecine-pipoca',
@@ -564,18 +338,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Os filmes mais divertidos, comédias, aventuras e sucessos de bilheteria dublados.',
     currentProgram: 'Sessão Pipoca & Comédia',
     tags: ['Comédia', 'Dublado', 'Família'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=telecine-pipoca',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/telecine-pipoca',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('telecinepipoca'),
   },
   {
     id: 'telecine-touch',
@@ -587,18 +350,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Filmes emocionantes, romances inesquecíveis, dramas e histórias baseadas em fatos reais.',
     currentProgram: 'Noite Romântica & Drama',
     tags: ['Drama', 'Romance', 'Telecine'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=telecine-touch',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/telecine-touch',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('telecinetouch'),
   },
   {
     id: 'telecine-cult',
@@ -610,18 +362,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Clássicos imortais da história do cinema, filmes cult e cinema independente de autor.',
     currentProgram: 'Clássicos do Cinema & Cinema Europeu',
     tags: ['Clássicos', 'Cult', 'Cinema de Arte'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=telecine-cult',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/telecine-cult',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('telecinecult'),
   },
   {
     id: 'megapix',
@@ -633,18 +374,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Canal de filmes 100% dublados com grandes sucessos e maratonas imperdíveis.',
     currentProgram: 'Mega Pipoca 100% Dublado',
     tags: ['Dublado', 'Sucessos', 'Maratonas'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=megapix',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/megapix',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('megapix'),
   },
   {
     id: 'warner-channel',
@@ -656,18 +386,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Séries consagradas (The Big Bang Theory, Friends), universo DC e cinema Warner Bros.',
     currentProgram: 'The Big Bang Theory & Filmes DC',
     tags: ['Séries', 'Warner', 'Comédia', 'DC'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=warner',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/warner',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('warner'),
   },
   {
     id: 'universal-tv',
@@ -679,18 +398,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Séries policiais, Chicago Fire, Law & Order: SVU e filmes de suspense.',
     currentProgram: 'Franquia Chicago & Law & Order',
     tags: ['Policial', 'Chicago', 'Suspense'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=universal',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/universal',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('universaltv'),
   },
   {
     id: 'sony-channel',
@@ -702,18 +410,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Dramas médicos icônicos como Grey\'s Anatomy, The Good Doctor e Shark Tank Brasil.',
     currentProgram: 'Grey\'s Anatomy & The Good Doctor',
     tags: ['Drama', 'Médico', 'Shark Tank'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=sony',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/sony',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('sony'),
   },
   {
     id: 'space',
@@ -725,18 +422,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Muita ação, terror, suspense, artes marciais e eventos especiais de wrestling.',
     currentProgram: 'Especial Terror & Ação Sem Parar',
     tags: ['Terror', 'Ação', 'Suspense'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=space',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/space',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('space'),
   },
   {
     id: 'paramount-network',
@@ -748,18 +434,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Yellowstone, filmes clássicos e premiados da Paramount Pictures.',
     currentProgram: 'Yellowstone & Cinema Paramount',
     tags: ['Cinema', 'Yellowstone', 'Western'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=paramount',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/paramount',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('paramount'),
   },
 
   // ==================== NOTÍCIAS ====================
@@ -774,23 +449,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Edição das 18h & Conexão GloboNews',
     tags: ['Notícias', 'Política', 'Economia', '24h'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=globonews',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/globonews',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (MegaCanais)',
-        url: 'https://megacanais.com/embed/globonews',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('globonews'),
   },
   {
     id: 'cnn-brasil',
@@ -802,18 +461,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Jornalismo sério, imparcial e ágil com especialistas e correspondentes no mundo inteiro.',
     currentProgram: 'CNN 360° & Live CNN',
     tags: ['Notícias', 'CNN', 'Mundo'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=cnn-brasil',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/cnn-brasil',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('cnnbrasil'),
   },
   {
     id: 'jovem-pan-news',
@@ -825,18 +473,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Opinião forte, debates políticos, Os Pingos nos Is e cobertura das principais manchetes.',
     currentProgram: 'Os Pingos nos Is & Jornal Jovem Pan',
     tags: ['Notícias', 'Debates', 'Opinião'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=jovempannews',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/jovempannews',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('jovempannews'),
   },
   {
     id: 'bandnews',
@@ -848,18 +485,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Noticiário completo a cada 15 minutos, entrevistas e giro pelas capitais do país.',
     currentProgram: 'Jornal BandNews & Giro Mundial',
     tags: ['Notícias', 'Giro', 'Economia'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=bandnews',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/bandnews',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('bandnews'),
   },
   {
     id: 'record-news',
@@ -871,18 +497,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Canal de notícias 24 horas gratuito com transmissões ao vivo e reportagens especiais.',
     currentProgram: 'Hora News & Zapping',
     tags: ['Notícias', 'Factual', 'Gratuito'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=recordnews',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/recordnews',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('recordnews'),
   },
 
   // ==================== INFANTIL ====================
@@ -897,23 +512,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'O Incrível Mundo de Gumball',
     tags: ['Desenhos', 'Infantil', 'Cartoon', 'Animação'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=cartoon-network',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/cartoon-network',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (Alternativo)',
-        url: 'https://megacanais.com/embed/cartoon-network',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('cartoonnetwork'),
   },
   {
     id: 'discovery-kids',
@@ -925,18 +524,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'O canal preferido dos pequenos: Peppa Pig, O Show da Luna, Patrulha Canina e Doki.',
     currentProgram: 'Patrulha Canina & Peppa Pig',
     tags: ['Infantil', 'Educativo', 'Crianças'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=discovery-kids',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/discovery-kids',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('discoverykids'),
   },
   {
     id: 'nickelodeon',
@@ -948,18 +536,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Bob Esponja, The Loud House, Henry Danger e séries adolescentes divertidas.',
     currentProgram: 'Bob Esponja Calça Quadrada',
     tags: ['Infantil', 'Bob Esponja', 'Séries Teen'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=nickelodeon',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/nickelodeon',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('nickonline'),
   },
   {
     id: 'gloob',
@@ -971,18 +548,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Miraculous: As Aventuras de Ladybug, Detetives do Prédio Azul (D.P.A.) e animações nacionais.',
     currentProgram: 'Miraculous Ladybug & D.P.A.',
     tags: ['Infantil', 'Ladybug', 'D.P.A.'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=gloob',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/gloob',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('gloob'),
   },
 
   // ==================== DOCUMENTÁRIOS & VARIEDADES ====================
@@ -997,23 +563,7 @@ export const CHANNELS_DATA: Channel[] = [
     currentProgram: 'Largados e Pelados & Febre do Ouro',
     tags: ['Documentário', 'Natureza', 'Sobrevivência'],
     isFeatured: true,
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=discovery-channel',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (SuperFlix)',
-        url: 'https://superflixapi.sbs/tv/discovery-channel',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 3 (Alternativo)',
-        url: 'https://megacanais.com/embed/discovery-channel',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('discoverychannel'),
   },
   {
     id: 'history-channel',
@@ -1025,22 +575,11 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Alienígenas do Passado, Trato Feito, O Sócio e grandes mistérios da humanidade.',
     currentProgram: 'Trato Feito & Alienígenas do Passado',
     tags: ['História', 'Mistérios', 'Trato Feito'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=history',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/history',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('history', 'history2'),
   },
   {
     id: 'national-geographic',
-    name: 'National Geographic',
+    name: 'Discovery World / NatGeo',
     number: '310',
     category: 'variedades',
     logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6a/National_Geographic_Logo.svg/512px-National_Geographic_Logo.svg.png',
@@ -1048,18 +587,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Exploração científica, vida selvagem, culturas ancestrais e expedições pelo planeta.',
     currentProgram: 'Planeta Selvagem & Grandes Expedições',
     tags: ['Natureza', 'Ciência', 'Vida Selvagem'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=national-geographic',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/national-geographic',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('discoveryworld', 'discoveryscience'),
   },
   {
     id: 'animal-planet',
@@ -1071,18 +599,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Dedicado ao reino animal, resgates de bichos, comportamento pet e preservação.',
     currentProgram: 'O Segredo dos Predadores',
     tags: ['Animais', 'Natureza', 'Pets'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=animal-planet',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/animal-planet',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('animalplanet'),
   },
   {
     id: 'multishow',
@@ -1094,18 +611,7 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Shows ao vivo, festivais de música (Rock in Rio, Lollapalooza), humor e realities.',
     currentProgram: 'Vai que Cola & Festivais de Música',
     tags: ['Música', 'Humor', 'Shows', 'Rock in Rio'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=multishow',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/multishow',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('multishow'),
   },
   {
     id: 'gnt',
@@ -1117,22 +623,11 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Gastronomia com Que Marravilha!, decoração, moda, bem-estar e debates inteligentes com Papo de Segunda.',
     currentProgram: 'Papo de Segunda & Gastronomia',
     tags: ['Estilo', 'Gastronomia', 'Debates'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=gnt',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/gnt',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('gnt'),
   },
   {
     id: 'viva',
-    name: 'Canal Viva',
+    name: 'Canal Viva / Globoplay Novelas',
     number: '330',
     category: 'variedades',
     logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Canal_Viva_logo_2021.svg/512px-Canal_Viva_logo_2021.svg.png',
@@ -1140,17 +635,6 @@ export const CHANNELS_DATA: Channel[] = [
     description: 'Novelas clássicas inesquecíveis da TV brasileira, Sai de Baixo, Toma Lá Dá Cá e programas de humor nostálgicos.',
     currentProgram: 'Novelas Clássicas & Sai de Baixo',
     tags: ['Nostalgia', 'Novelas', 'Humor'],
-    servers: [
-      {
-        name: 'Servidor 1 (Ultra HD)',
-        url: 'https://sinalpublico.com/player3/ch.php?canal=viva',
-        type: 'iframe',
-      },
-      {
-        name: 'Servidor 2 (Alternativo)',
-        url: 'https://megacanais.com/embed/viva',
-        type: 'iframe',
-      },
-    ],
+    servers: buildChannelServers('globoplaynovelas'),
   },
 ]

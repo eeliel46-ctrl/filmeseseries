@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { CHANNELS_DATA, CHANNEL_CATEGORIES, Channel } from '@/lib/channels-data'
@@ -20,29 +20,54 @@ import {
 import { Button } from '@/components/ui/button'
 
 export default function CanaisPage() {
+  const [channels, setChannels] = useState<Channel[]>(CHANNELS_DATA)
   const [selectedCategory, setSelectedCategory] = useState<string>('todos')
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null)
 
+  // Fetch all 183 live channels + real-time EPG from DioneyFlix API
+  useEffect(() => {
+    let isMounted = true
+    fetch('/api/tv-channels')
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data?.success && Array.isArray(data.channels) && data.channels.length > 0) {
+          setChannels(data.channels)
+        }
+      })
+      .catch((err) => {
+        console.warn('[CanaisPage] Using fallback static channels:', err)
+      })
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   // Featured Channel for Hero Banner
   const featuredChannel = useMemo(() => {
-    return CHANNELS_DATA.find((c) => c.isFeatured && c.category === 'esportes') || CHANNELS_DATA[0]
-  }, [])
+    return (
+      channels.find((c) => c.id === 'globosp' || c.id === 'globo-sp') ||
+      channels.find((c) => c.isFeatured && c.category === 'esportes') ||
+      channels[0]
+    )
+  }, [channels])
 
   // Filtered Channels
   const filteredChannels = useMemo(() => {
-    return CHANNELS_DATA.filter((channel) => {
+    return channels.filter((channel) => {
       const matchesCategory =
         selectedCategory === 'todos' || channel.category === selectedCategory
       const matchesSearch =
         searchQuery.trim() === '' ||
         channel.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         channel.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (channel.currentProgram &&
+          channel.currentProgram.toLowerCase().includes(searchQuery.toLowerCase())) ||
         channel.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()))
 
       return matchesCategory && matchesSearch
     })
-  }, [selectedCategory, searchQuery])
+  }, [channels, selectedCategory, searchQuery])
 
   return (
     <div className="min-h-screen bg-[#09090b] text-white flex flex-col selection:bg-red-500 selection:text-white">

@@ -300,8 +300,16 @@ export async function GET(request: NextRequest) {
       referer = 'https://www.embedplay.one/'
     } else if (targetUrl.includes('abysscdn.com')) {
       referer = 'https://embedplayabyss.top/'
-    } else if (targetUrl.includes('playerflixapi.com')) {
-      referer = 'https://playerflixapi.com/'
+    } else if (targetUrl.includes('playerflixapi.com') || targetUrl.includes('playerflix.ink')) {
+      referer = 'https://playerflix.ink/'
+    } else if (targetUrl.includes('v1.watchplay.shop')) {
+      referer = 'https://playerflix.ink/'
+    } else if (targetUrl.includes('superflixapi.boats') || targetUrl.includes('superflixapi.pro')) {
+      referer = 'https://cinevision.cyou/'
+    } else if (targetUrl.includes('v1.rdembed.online')) {
+      referer = 'https://superflixapi.boats/'
+    } else if (targetUrl.includes('ebtv.lat') || targetUrl.includes('embedtv')) {
+      referer = 'https://dioneyflix.notiffly.com.br/'
     } else if (targetUrl.includes('streamsrcs.2embed.cc')) {
       referer = 'https://www.2embed.cc/'
     } else if (targetUrl.includes('lookmovie')) {
@@ -314,13 +322,28 @@ export async function GET(request: NextRequest) {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
-        'Referer': referer
+        'Referer': referer,
+        'Sec-Fetch-Dest': 'iframe',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'cross-site'
       },
       responseType: 'text',
       timeout: 10000
     })
 
     let html = response.data
+
+    // 0. Neutralize DioneyFlix EmbedTV (ebtv.lat) VAST pre-roll ads, ad-modal & popunders, and enable instant autoplay
+    if (targetUrl.includes('ebtv.lat') || targetUrl.includes('embedtv')) {
+      html = html.replace(/const\s+VAST_ADS\s*=\s*\[[\s\S]*?\];/gi, 'const VAST_ADS = [];')
+      html = html.replace(/<div\s+class=["']ad["']\s+id=["']ad-modal["'][\s\S]*?<\/div>\s*<\/div>/gi, '')
+      html = html.replace(/<script[^>]*servetraff[^>]*><\/script>/gi, '')
+      html = html.replace(/<script[^>]*agl004[^>]*><\/script>/gi, '')
+      html = html.replace(/<script[^>]*test\.js[^>]*><\/script>/gi, '')
+      html = html.replace(/function\s+open74\s*\([^)]*\)\s*\{/gi, 'function open74(){return;} function _orig_open74(){')
+      html = html.replace(/function\s+open85\s*\([^)]*\)\s*\{/gi, 'function open85(){return;} function _orig_open85(){')
+      html = html.replace(/render\(\);\s*\/\/\s*sem autoplay[^\n]*/gi, 'render(); setTimeout(function(){ try { load(); } catch(e){} }, 150);')
+    }
 
     // 1. Remove disable-devtool to permit seamless operation
     html = html.replace(/<script[^>]*disable-devtool[^>]*><\/script>/gi, '')

@@ -1,6 +1,6 @@
 
 
-const PLAYERFLIX_BASE_URL = 'https://playerflixapi.com'
+const PLAYERFLIX_BASE_URL = 'https://playerflix.ink'
 
 class PlayerFlixService {
   private baseURL = PLAYERFLIX_BASE_URL

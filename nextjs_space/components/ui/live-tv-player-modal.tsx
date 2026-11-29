@@ -60,9 +60,11 @@ export function LiveTvPlayerModal({
   const currentServer = channel.servers[selectedServerIndex] || channel.servers[0]
 
   // If using internal proxy to strip referrers and headers
-  const finalStreamUrl = useProxy
-    ? `/api/player/proxy?url=${encodeURIComponent(currentServer.url)}`
-    : currentServer.url
+  const isAlreadyProxied = currentServer.url.startsWith('/api/player/proxy')
+  const finalStreamUrl =
+    useProxy && !isAlreadyProxied
+      ? `/api/player/proxy?url=${encodeURIComponent(currentServer.url)}`
+      : currentServer.url
 
   const handleReload = () => {
     setIsIframeLoaded(false)
@@ -211,7 +213,7 @@ export function LiveTvPlayerModal({
               title={channel.name}
               className="w-full h-full border-0 absolute inset-0"
               allowFullScreen
-              referrerPolicy="no-referrer"
+              referrerPolicy="origin"
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen; screen-wake-lock"
               onLoad={() => setIsIframeLoaded(true)}
               onError={() => setHasError(true)}

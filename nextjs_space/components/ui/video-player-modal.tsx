@@ -1,7 +1,20 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { X, Maximize, Minimize, RefreshCw, ChevronDown, Check, ShieldCheck, Sparkles, Play, AlertCircle, Zap } from 'lucide-react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import {
+  X,
+  Maximize,
+  Minimize,
+  RefreshCw,
+  ChevronDown,
+  Check,
+  ShieldCheck,
+  Sparkles,
+  Play,
+  AlertCircle,
+  Zap,
+  Volume2,
+} from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ContentItem } from '@/lib/types'
 import { Button } from './button'
@@ -16,9 +29,18 @@ interface VideoPlayerModalProps {
   episode?: number
 }
 
+interface AudioStreamOption {
+  id: string
+  label: string
+  serverTag: string
+  lang: 'pt-br' | 'en-us'
+  embedUrl: string
+  adFree?: boolean
+}
+
 const LOADING_STEPS = [
   'Conectando ao servidor mais rápido...',
-  'Calibrando áudio digital e qualidade 1080p/4K...',
+  'Verificando disponibilidade de áudio Dublado e Legendado na API...',
   'Sincronizando transmissão com proteção anti-anúncios...',
   'Iniciando reprodução automática...',
 ]
@@ -32,10 +54,19 @@ export function VideoPlayerModal({
 }: VideoPlayerModalProps) {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [playerUrl, setPlayerUrl] = useState<string>('')
+  const [defaultProviderUrl, setDefaultProviderUrl] = useState<string>('')
   const [selectedProviderId, setSelectedProviderId] = useState<string>(embedProviders[0].id)
   const [showProviderMenu, setShowProviderMenu] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [iframeError, setIframeError] = useState(false)
+
+  // Audio Selection States (Dublado / Legendado from API)
+  const [hasApiDublado, setHasApiDublado] = useState(false)
+  const [dubladoOptions, setDubladoOptions] = useState<AudioStreamOption[]>([])
+  const [legendadoOptions, setLegendadoOptions] = useState<AudioStreamOption[]>([])
+  const [activeAudioTab, setActiveAudioTab] = useState<'pt-br' | 'en-us'>('pt-br')
+  const [selectedAudioLang, setSelectedAudioLang] = useState<'pt-br' | 'en-us'>('pt-br')
+  const [showAudioSelectorScreen, setShowAudioSelectorScreen] = useState(false)
 
   // Smart Loading Engine States
   const [isSmartLoading, setIsSmartLoading] = useState(true)
@@ -49,18 +80,17 @@ export function VideoPlayerModal({
   useEffect(() => {
     if (isOpen) {
       const originalOpen = window.open
-      window.open = function (url, target, features) {
+      window.open = function (url) {
         console.log('[Anti-Popup Shield] Blocked popup attempt:', url)
         return {
           close: () => {},
           focus: () => {},
           blur: () => {},
           location: { href: '' },
-          document: { write: () => {} }
+          document: { write: () => {} },
         } as any
       }
 
-      // Prevent window blur / unfocus tricks often used by ad networks
       const handleWindowBlur = () => {
         window.focus()
       }
@@ -83,6 +113,10 @@ export function VideoPlayerModal({
       if (!isOpen) return
 
       if (e.key === 'Escape') {
+        if (showProviderMenu) {
+          setShowProviderMenu(false)
+          return
+        }
         onClose()
       } else if (e.key === 'f' || e.key === 'F') {
         if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
@@ -100,9 +134,9 @@ export function VideoPlayerModal({
       document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = 'unset'
     }
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, showProviderMenu])
 
-  // Smart Stream Resolution & Fast Loading Pipeline with Autoplay
+  // Smart Stream Resolution & Audio Options Discovery from API
   useEffect(() => {
     if (!content || !isOpen) return
 
@@ -116,16 +150,15 @@ export function VideoPlayerModal({
       if (!isMounted) return
       setLoadingStepIndex(1)
       setLoadingProgress(65)
-    }, 350)
+    }, 300)
 
     const step2 = setTimeout(() => {
       if (!isMounted) return
       setLoadingStepIndex(2)
       setLoadingProgress(90)
-    }, 700)
+    }, 600)
 
-    // Resolve stream via Smart Player Engine
-    const resolveStream = async () => {
+    const resolveStreamAndAudioOptions = async () => {
       try {
         const result = await SmartPlayerEngine.resolveBestStream(
           content,
@@ -136,7 +169,66 @@ export function VideoPlayerModal({
 
         if (!isMounted) return
 
-        setPlayerUrl(result.url)
+        setDefaultProviderUrl(result.url)
+
+        // Query API for available Dublado / Legendado options
+        const isMovie = content.type === 'movie'
+        const params = new URLSearchParams({
+          tmdbId: String(result.tmdbId || content.id),
+          imdbId: String(result.imdbId || content.imdbId || ''),
+          type: isMovie ? 'movie' : 'tv',
+          season: String(season),
+          episode: String(episode),
+        })
+
+        let apiHasDublado = false
+        let apiDubOptions: AudioStreamOption[] = []
+        let apiLegOptions: AudioStreamOption[] = []
+
+        try {
+          const optRes = await fetch(`/api/player/options?${params.toString()}`)
+          if (optRes.ok) {
+            const optData = await optRes.json()
+            apiHasDublado = !!optData.hasDublado
+            apiDubOptions = Array.isArray(optData.dubladoOptions) ? optData.dubladoOptions : []
+            apiLegOptions = Array.isArray(optData.legendadoOptions) ? optData.legendadoOptions : []
+          }
+        } catch (optErr) {
+          console.warn('[SmartPlayer] Audio options check warning:', optErr)
+        }
+
+        if (!isMounted) return
+
+        const provider = getProvider(selectedProviderId) || embedProviders[0]
+
+        // Build Legendado options list ensuring the current provider's own stream is always included
+        const mergedLegendado: AudioStreamOption[] = [
+          ...apiLegOptions,
+          {
+            id: `provider-leg-${provider.id}`,
+            label: `${provider.name} (Original / Legendado)`,
+            serverTag: provider.id.toUpperCase(),
+            lang: 'en-us',
+            embedUrl: result.url,
+            adFree: true,
+          },
+        ]
+
+        setHasApiDublado(apiHasDublado)
+        setDubladoOptions(apiDubOptions)
+        setLegendadoOptions(mergedLegendado)
+
+        // If the current provider does NOT have a native audio selector (i.e. the other players)
+        // AND Dublado is available in the API, show the "Selecione um Áudio (DUBLADO | LEGENDADO)" screen!
+        if (!provider.hasNativeAudioSelector && apiHasDublado && apiDubOptions.length > 0) {
+          setActiveAudioTab('pt-br')
+          setSelectedAudioLang('pt-br')
+          setShowAudioSelectorScreen(true)
+          setPlayerUrl(result.url)
+        } else {
+          setShowAudioSelectorScreen(false)
+          setPlayerUrl(result.url)
+        }
 
         setTimeout(() => {
           if (!isMounted) return
@@ -145,13 +237,14 @@ export function VideoPlayerModal({
           setTimeout(() => {
             if (isMounted) {
               setIsSmartLoading(false)
-              // Auto-focus iframe to trigger immediate playback
-              setTimeout(() => {
-                iframeRef.current?.focus()
-              }, 100)
+              if (provider.hasNativeAudioSelector || !apiHasDublado) {
+                setTimeout(() => {
+                  iframeRef.current?.focus()
+                }, 100)
+              }
             }
-          }, 250)
-        }, 950)
+          }, 200)
+        }, 750)
       } catch (err) {
         console.error('[SmartPlayer] Resolution error:', err)
         if (isMounted) {
@@ -161,7 +254,7 @@ export function VideoPlayerModal({
       }
     }
 
-    resolveStream()
+    resolveStreamAndAudioOptions()
 
     return () => {
       isMounted = false
@@ -169,6 +262,33 @@ export function VideoPlayerModal({
       clearTimeout(step2)
     }
   }, [content, isOpen, season, episode, selectedProviderId, loadAttempt])
+
+  // Order Dublado options slightly differently per provider so each server highlights its best match first
+  const orderedDubladoOptions = useMemo(() => {
+    if (dubladoOptions.length <= 1) return dubladoOptions
+    const copy = [...dubladoOptions]
+    if (selectedProviderId === 'playerflix') {
+      // Prioritize WatchPlay / PlayerFlix first
+      copy.sort((a, b) => (a.id.includes('watchplay') ? -1 : b.id.includes('watchplay') ? 1 : 0))
+    } else if (selectedProviderId === '2embed' || selectedProviderId === 'vidlink') {
+      // Prioritize VIP Player / WatchPlay
+      copy.sort((a, b) => (a.id.includes('embedplayer') ? -1 : b.id.includes('embedplayer') ? 1 : 0))
+    } else if (selectedProviderId === 'vidsrc') {
+      // Prioritize ABYS / WatchPlay
+      copy.sort((a, b) => (a.id.includes('embedplay') ? -1 : b.id.includes('embedplay') ? 1 : 0))
+    }
+    return copy
+  }, [dubladoOptions, selectedProviderId])
+
+  const handleSelectAudioOption = (option: AudioStreamOption) => {
+    setSelectedAudioLang(option.lang)
+    setPlayerUrl(option.embedUrl)
+    setShowAudioSelectorScreen(false)
+    setIframeError(false)
+    setTimeout(() => {
+      iframeRef.current?.focus()
+    }, 100)
+  }
 
   // Fullscreen Handler
   const toggleFullscreen = useCallback(() => {
@@ -217,6 +337,8 @@ export function VideoPlayerModal({
   const currentProvider = getProvider(selectedProviderId) || embedProviders[0]
   const isMovie = content.type === 'movie'
   const backdropImg = content.backdrop || content.poster || ''
+  const currentOptionsList =
+    activeAudioTab === 'pt-br' ? orderedDubladoOptions : legendadoOptions
 
   return (
     <AnimatePresence>
@@ -264,10 +386,10 @@ export function VideoPlayerModal({
                     <span className="text-white/40">•</span>
                     <span className="text-emerald-400 flex items-center gap-1">
                       <Zap className="w-3.5 h-3.5 fill-current" />
-                      Autoplay Ativo
+                      {hasApiDublado ? 'Dublado Disponível' : 'Autoplay Ativo'}
                     </span>
                     <span className="text-white/40 hidden sm:inline">•</span>
-                    <span className="text-white/60 flex items-center gap-1 hidden sm:inline-flex">
+                    <span className="text-white/60 items-center gap-1 hidden sm:inline-flex">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                       Anti-Popup
                     </span>
@@ -281,6 +403,22 @@ export function VideoPlayerModal({
 
               {/* Action Buttons */}
               <div className="flex items-center space-x-2 shrink-0">
+                {/* Audio Selector Button for Non-EmbedPlay Servers when Dublado is available in API */}
+                {!currentProvider.hasNativeAudioSelector && hasApiDublado && (
+                  <button
+                    onClick={() => setShowAudioSelectorScreen((prev) => !prev)}
+                    className={`flex items-center space-x-1.5 backdrop-blur-md text-white border rounded-full px-3.5 py-2 text-xs font-black uppercase tracking-wider transition-all shadow-xl hover:scale-105 active:scale-95 ${
+                      showAudioSelectorScreen
+                        ? 'bg-blue-600/90 border-blue-400/60'
+                        : 'bg-blue-600/30 hover:bg-blue-600/50 border-blue-400/40'
+                    }`}
+                    title="Selecionar Áudio (Dublado / Legendado)"
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-blue-300" />
+                    <span>{selectedAudioLang === 'pt-br' ? 'DUBLADO' : 'LEGENDADO'}</span>
+                  </button>
+                )}
+
                 {/* Server Selector Dropdown */}
                 <div className="relative">
                   <button
@@ -289,7 +427,11 @@ export function VideoPlayerModal({
                   >
                     <span>{currentProvider.icon}</span>
                     <span className="hidden sm:inline">{currentProvider.name}</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showProviderMenu ? 'rotate-180' : ''}`} />
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        showProviderMenu ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
 
                   <AnimatePresence>
@@ -385,7 +527,6 @@ export function VideoPlayerModal({
                   transition={{ duration: 0.3 }}
                   className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-zinc-950 overflow-hidden"
                 >
-                  {/* Atmospheric Backdrop Blur */}
                   {backdropImg && (
                     <div
                       className="absolute inset-0 bg-cover bg-center opacity-25 scale-110 filter blur-2xl pointer-events-none"
@@ -394,9 +535,7 @@ export function VideoPlayerModal({
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/60 pointer-events-none" />
 
-                  {/* Central Glow Radar and Animation */}
                   <div className="relative z-10 flex flex-col items-center max-w-md w-full px-6 text-center">
-                    {/* Glowing Logo / Pulse */}
                     <div className="relative w-24 h-24 mb-8 flex items-center justify-center">
                       <div className="absolute inset-0 rounded-full bg-netflix-red/20 animate-ping duration-1000" />
                       <div className="absolute inset-0 rounded-full border-2 border-netflix-red/40 border-t-netflix-red animate-spin" />
@@ -405,7 +544,6 @@ export function VideoPlayerModal({
                       </div>
                     </div>
 
-                    {/* Movie/Series Title */}
                     <h3 className="text-xl md:text-2xl font-black text-white uppercase tracking-tight mb-2 truncate max-w-full">
                       {content.title}
                     </h3>
@@ -415,7 +553,6 @@ export function VideoPlayerModal({
                       </p>
                     )}
 
-                    {/* Current Status Message */}
                     <motion.div
                       key={loadingStepIndex}
                       initial={{ opacity: 0, y: 5 }}
@@ -426,7 +563,6 @@ export function VideoPlayerModal({
                       <span>{LOADING_STEPS[loadingStepIndex]}</span>
                     </motion.div>
 
-                    {/* Progress Bar */}
                     <div className="w-full bg-white/10 rounded-full h-1.5 overflow-hidden mb-3 border border-white/5">
                       <motion.div
                         className="h-full bg-gradient-to-r from-red-600 to-netflix-red"
@@ -436,9 +572,10 @@ export function VideoPlayerModal({
                       />
                     </div>
 
-                    {/* Server Info Tag */}
                     <div className="flex items-center justify-between w-full text-[11px] font-bold text-white/40 px-1">
-                      <span>Servidor: <strong className="text-white/80">{currentProvider.name}</strong></span>
+                      <span>
+                        Servidor: <strong className="text-white/80">{currentProvider.name}</strong>
+                      </span>
                       <span className="text-emerald-400 font-mono">Autoplay • Full HD</span>
                     </div>
                   </div>
@@ -446,7 +583,87 @@ export function VideoPlayerModal({
               )}
             </AnimatePresence>
 
-            {/* High-Performance Clean Player Frame with Proper Referrer for EmbedPlay Authorization */}
+            {/* "Selecione um Áudio (DUBLADO | LEGENDADO)" Screen for all other players when available in API */}
+            <AnimatePresence>
+              {!isSmartLoading && showAudioSelectorScreen && hasApiDublado && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-25 flex items-center justify-start md:pl-24 px-6 bg-zinc-950/90 overflow-hidden"
+                >
+                  {/* Movie / Series Backdrop */}
+                  {backdropImg && (
+                    <div
+                      className="absolute inset-0 bg-cover bg-center opacity-40 scale-105 filter blur-[2px] pointer-events-none"
+                      style={{ backgroundImage: `url(${backdropImg})` }}
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/40 pointer-events-none" />
+
+                  {/* Audio Selector Card (Matches EmbedPlay VIP Audio Selection UI) */}
+                  <motion.div
+                    initial={{ y: 15, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    className="relative z-10 w-full max-w-[420px] flex flex-col items-center"
+                  >
+                    <h3 className="text-white text-2xl md:text-[26px] font-semibold tracking-tight mb-5 drop-shadow-md">
+                      Selecione um Áudio
+                    </h3>
+
+                    {/* DUBLADO / LEGENDADO Pill Tabs */}
+                    <div className="flex items-center justify-center gap-3.5 w-full mb-7">
+                      <button
+                        type="button"
+                        onClick={() => setActiveAudioTab('pt-br')}
+                        className={`flex-1 py-3.5 px-6 rounded-full text-sm font-bold uppercase tracking-wider transition-all shadow-lg ${
+                          activeAudioTab === 'pt-br'
+                            ? 'bg-[#4361ee] text-white shadow-blue-600/30 scale-[1.02]'
+                            : 'bg-zinc-600/70 hover:bg-zinc-500/80 text-white/90'
+                        }`}
+                      >
+                        DUBLADO
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveAudioTab('en-us')}
+                        className={`flex-1 py-3.5 px-6 rounded-full text-sm font-bold uppercase tracking-wider transition-all shadow-lg ${
+                          activeAudioTab === 'en-us'
+                            ? 'bg-[#4361ee] text-white shadow-blue-600/30 scale-[1.02]'
+                            : 'bg-zinc-600/70 hover:bg-zinc-500/80 text-white/90'
+                        }`}
+                      >
+                        LEGENDADO
+                      </button>
+                    </div>
+
+                    {/* Stream Option Buttons */}
+                    <div className="w-full space-y-3.5 max-h-[48vh] overflow-y-auto pr-1">
+                      {currentOptionsList.map((opt, index) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectAudioOption(opt)}
+                          className="w-full flex items-center gap-4 px-5 py-4 rounded-xl bg-[#4361ee] hover:bg-[#3651d4] active:scale-[0.99] text-white transition-all shadow-xl shadow-black/40 group text-left"
+                        >
+                          <div className="w-10 h-10 rounded-full border-2 border-white flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                            <Play className="w-4 h-4 fill-white text-white ml-0.5" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-lg font-medium tracking-wide truncate">
+                              Opção {index + 1} ({opt.serverTag})
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* High-Performance Clean Player Frame */}
             {playerUrl && !iframeError ? (
               <iframe
                 ref={iframeRef}
