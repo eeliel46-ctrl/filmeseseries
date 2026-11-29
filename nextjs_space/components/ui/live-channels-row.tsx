@@ -1,16 +1,34 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Tv, Radio, Play, ChevronRight, Sparkles } from 'lucide-react'
 import { CHANNELS_DATA, Channel } from '@/lib/channels-data'
 import { LiveTvPlayerModal } from '@/components/ui/live-tv-player-modal'
 
 export function LiveChannelsRow() {
+  const [channels, setChannels] = useState<Channel[]>(CHANNELS_DATA)
   const [selectedChannel, setSelectedChannel] = useState<Channel | null>(null)
 
+  useEffect(() => {
+    let mounted = true
+    fetch('/api/tv-channels')
+      .then((res) => res.json())
+      .then((data) => {
+        if (mounted && data?.success && Array.isArray(data.channels) && data.channels.length > 0) {
+          setChannels(data.channels)
+        }
+      })
+      .catch(() => {
+        // Keep static fallback
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
   // Top 10 featured channels
-  const featuredChannels = CHANNELS_DATA.filter((c) => c.isFeatured).slice(0, 10)
+  const featuredChannels = channels.filter((c) => c.isFeatured).slice(0, 10)
 
   return (
     <div className="space-y-4">
@@ -69,18 +87,37 @@ export function LiveChannelsRow() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="min-w-0 flex-1 pr-2">
-                <div className="text-xs font-bold text-white group-hover:text-red-400 transition-colors truncate">
-                  {channel.name}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="min-w-0 flex-1 pr-2">
+                  <div className="text-xs font-bold text-white group-hover:text-red-400 transition-colors truncate">
+                    {channel.name}
+                  </div>
+                  <div className="text-[10px] text-zinc-300 truncate mt-0.5 font-medium">
+                    {channel.epg?.currentTitle || channel.currentProgram || channel.category}
+                  </div>
                 </div>
-                <div className="text-[10px] text-zinc-400 truncate mt-0.5">
-                  {channel.currentProgram || channel.category}
-                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/5 font-mono text-zinc-400">
+                  {channel.number || 'TV'}
+                </span>
               </div>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 border border-white/5 font-mono text-zinc-400">
-                {channel.number || 'TV'}
-              </span>
+
+              {typeof channel.epg?.progress === 'number' && (
+                <div className="space-y-0.5">
+                  <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-red-500 rounded-full"
+                      style={{ width: `${channel.epg.progress}%` }}
+                    />
+                  </div>
+                  {channel.epg.startTime && channel.epg.endTime && (
+                    <div className="flex items-center justify-between text-[9px] text-zinc-500 font-mono">
+                      <span>{channel.epg.startTime}</span>
+                      <span>{channel.epg.endTime}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         ))}

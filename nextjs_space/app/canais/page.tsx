@@ -163,26 +163,53 @@ export default function CanaisPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-bold text-red-400 uppercase tracking-wider">
-                        Canal em Destaque
-                      </span>
-                      <h3 className="text-lg font-bold text-white group-hover:text-red-400 transition-colors">
-                        {featuredChannel.name}
-                      </h3>
-                      <p className="text-xs text-zinc-400 mt-0.5 line-clamp-1">
-                        {featuredChannel.currentProgram || featuredChannel.description}
-                      </p>
+                  <div className="mt-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[11px] font-bold text-red-400 uppercase tracking-wider">
+                          Canal em Destaque
+                        </span>
+                        <h3 className="text-lg font-bold text-white group-hover:text-red-400 transition-colors truncate">
+                          {featuredChannel.name}
+                        </h3>
+                        <p className="text-xs text-zinc-300 mt-0.5 line-clamp-1 font-medium">
+                          {featuredChannel.epg?.currentTitle
+                            ? `Agora: ${featuredChannel.epg.currentTitle}`
+                            : featuredChannel.currentProgram || featuredChannel.description}
+                        </p>
+                      </div>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="rounded-lg border-white/10 hover:bg-white/10 text-xs flex-shrink-0"
+                      >
+                        Ver Canal
+                      </Button>
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="rounded-lg border-white/10 hover:bg-white/10 text-xs"
-                    >
-                      Ver Canal
-                    </Button>
+                    {featuredChannel.epg && (
+                      <div className="pt-2 border-t border-white/10 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                          <span className="font-mono">
+                            {featuredChannel.epg.startTime || '--:--'} - {featuredChannel.epg.endTime || '--:--'}
+                          </span>
+                          {featuredChannel.epg.nextTitle && (
+                            <span className="truncate ml-2 text-zinc-400">
+                              A seguir: <strong className="text-zinc-200">{featuredChannel.epg.nextTitle}</strong>
+                            </span>
+                          )}
+                        </div>
+                        {typeof featuredChannel.epg.progress === 'number' && (
+                          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-red-500 to-amber-400 rounded-full transition-all"
+                              style={{ width: `${featuredChannel.epg.progress}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -317,9 +344,35 @@ export default function CanaisPage() {
                         {channel.name}
                       </h3>
 
-                      <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed">
-                        {channel.currentProgram || channel.description}
+                      <p className="text-[11px] text-zinc-300 line-clamp-1 mt-0.5 font-medium">
+                        {channel.epg?.currentTitle || channel.currentProgram || channel.description}
                       </p>
+
+                      {channel.epg && (
+                        <div className="mt-2 space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                            <span className="font-mono text-zinc-400">
+                              {channel.epg.startTime || '--:--'} - {channel.epg.endTime || '--:--'}
+                            </span>
+                            {typeof channel.epg.progress === 'number' && (
+                              <span>{channel.epg.progress}%</span>
+                            )}
+                          </div>
+                          {typeof channel.epg.progress === 'number' && (
+                            <div className="h-1 w-full rounded-full bg-white/10 overflow-hidden">
+                              <div
+                                className="h-full bg-red-500 rounded-full"
+                                style={{ width: `${channel.epg.progress}%` }}
+                              />
+                            </div>
+                          )}
+                          {channel.epg.nextTitle && (
+                            <p className="text-[10px] text-zinc-500 truncate">
+                              A seguir: <span className="text-zinc-300">{channel.epg.nextTitle}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {/* Server count tag */}

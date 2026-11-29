@@ -9,6 +9,7 @@ import { ContentRow } from '@/components/ui/content-row'
 import { TodayEpisodesRow } from '@/components/ui/today-episodes-row'
 import { ContinueWatchingRow } from '@/components/ui/continue-watching-row'
 import { CategoryVault } from '@/components/ui/category-vault'
+import { BrandHubs } from '@/components/ui/brand-hubs'
 import { LiveChannelsRow } from '@/components/ui/live-channels-row'
 import { VideoPlayerModal } from '@/components/ui/video-player-modal'
 import { SeasonEpisodeModal } from '@/components/ui/season-episode-modal'
@@ -154,6 +155,15 @@ export function HomeClient() {
               favoriteIds={favoriteIds}
             />
           )}
+
+          {/* Brand Hubs (Netflix, Disney+, Max, Prime, etc.) */}
+          <BrandHubs
+            onPlay={(content) => handlePlay(content)}
+            onAddToList={handleAddToList}
+            onRemoveFromList={handleRemoveFromList}
+            onViewDetails={handleViewDetails}
+            favoriteIds={favoriteIds}
+          />
 
           {/* Lançamentos de Hoje Section */}
           <TodayEpisodesRow

@@ -242,7 +242,11 @@ class TMDbService {
   }
 
   // Discover movies with pagination
-  async getDiscoverMovies(page: number = 1, genreId?: number) {
+  async getDiscoverMovies(
+    page: number = 1,
+    genreId?: number,
+    options?: { watchProvider?: string; companyId?: string }
+  ) {
     if (this.isKeyValid()) {
       try {
         const response = await axios.get(`${this.baseURL}/discover/movie`, {
@@ -253,7 +257,11 @@ class TMDbService {
             page,
             include_adult: false,
             include_video: false,
-            ...(genreId ? { with_genres: genreId } : {})
+            ...(genreId ? { with_genres: genreId } : {}),
+            ...(options?.watchProvider
+              ? { with_watch_providers: options.watchProvider, watch_region: 'BR' }
+              : {}),
+            ...(options?.companyId ? { with_companies: options.companyId } : {})
           }
         })
 
@@ -297,7 +305,11 @@ class TMDbService {
   }
 
   // Discover TV shows with pagination
-  async getDiscoverTVShows(page: number = 1, genreId?: number) {
+  async getDiscoverTVShows(
+    page: number = 1,
+    genreId?: number,
+    options?: { watchProvider?: string; networkId?: string; companyId?: string }
+  ) {
     if (this.isKeyValid()) {
       try {
         const response = await axios.get(`${this.baseURL}/discover/tv`, {
@@ -307,7 +319,12 @@ class TMDbService {
             sort_by: 'popularity.desc',
             page,
             include_adult: false,
-            ...(genreId ? { with_genres: genreId } : {})
+            ...(genreId ? { with_genres: genreId } : {}),
+            ...(options?.watchProvider
+              ? { with_watch_providers: options.watchProvider, watch_region: 'BR' }
+              : {}),
+            ...(options?.networkId ? { with_networks: options.networkId } : {}),
+            ...(options?.companyId ? { with_companies: options.companyId } : {})
           }
         })
 

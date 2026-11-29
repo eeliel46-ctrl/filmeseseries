@@ -11,12 +11,36 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1')
     const genreParam = searchParams.get('genre')
     const genreId = genreParam ? parseInt(genreParam) : undefined
+    const watchProvider = searchParams.get('provider') || undefined
+    const networkId = searchParams.get('network') || undefined
+    const companyId = searchParams.get('company') || undefined
+
+    if (type === 'all') {
+      const [moviesData, tvData] = await Promise.all([
+        tmdbService.getDiscoverMovies(page, genreId, { watchProvider, companyId }),
+        tmdbService.getDiscoverTVShows(page, genreId, { watchProvider, networkId, companyId }),
+      ])
+
+      const combined = [...(moviesData.results || []), ...(tvData.results || [])].sort(
+        (a: any, b: any) => (b.voteCount || 0) - (a.voteCount || 0)
+      )
+
+      return NextResponse.json({
+        results: combined,
+        page,
+        total_pages: Math.max(moviesData.total_pages || 1, tvData.total_pages || 1),
+      })
+    }
 
     if (type === 'movie') {
-      const data = await tmdbService.getDiscoverMovies(page, genreId)
+      const data = await tmdbService.getDiscoverMovies(page, genreId, { watchProvider, companyId })
       return NextResponse.json(data)
     } else if (type === 'tv') {
-      const data = await tmdbService.getDiscoverTVShows(page, genreId)
+      const data = await tmdbService.getDiscoverTVShows(page, genreId, {
+        watchProvider,
+        networkId,
+        companyId,
+      })
       return NextResponse.json(data)
     }
 

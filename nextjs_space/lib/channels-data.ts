@@ -1,3 +1,13 @@
+export interface ChannelEpg {
+  currentTitle: string
+  currentDesc?: string
+  startTime?: string
+  endTime?: string
+  progress?: number
+  nextTitle?: string
+  nextTime?: string
+}
+
 export interface Channel {
   id: string
   name: string
@@ -7,6 +17,7 @@ export interface Channel {
   quality: '4K' | '1080p' | '720p'
   description: string
   currentProgram?: string
+  epg?: ChannelEpg
   servers: {
     name: string
     url: string

@@ -290,13 +290,36 @@ export function LiveTvPlayerModal({
             ))}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col items-start sm:items-end gap-1 max-w-full sm:max-w-md">
             <div className="flex items-center gap-2 text-xs text-zinc-400 truncate max-w-full">
               <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
               <span className="truncate">
-                No ar: <strong className="text-zinc-200">{channel.currentProgram || channel.description}</strong>
+                No ar:{' '}
+                <strong className="text-zinc-100">
+                  {channel.epg?.currentTitle || channel.currentProgram || channel.description}
+                </strong>
               </span>
             </div>
+            {channel.epg && (
+              <div className="w-full flex items-center gap-2 text-[10px] text-zinc-400">
+                <span className="font-mono flex-shrink-0">
+                  {channel.epg.startTime || '--:--'} - {channel.epg.endTime || '--:--'}
+                </span>
+                {typeof channel.epg.progress === 'number' && (
+                  <div className="h-1 flex-1 min-w-[60px] rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-red-500 rounded-full"
+                      style={{ width: `${channel.epg.progress}%` }}
+                    />
+                  </div>
+                )}
+                {channel.epg.nextTitle && (
+                  <span className="truncate text-zinc-500">
+                    A seguir: <span className="text-zinc-300">{channel.epg.nextTitle}</span>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
