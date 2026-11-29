@@ -213,6 +213,12 @@ export function LiveTvPlayerModal({
               title={channel.name}
               className="w-full h-full border-0 absolute inset-0"
               allowFullScreen
+              sandbox={
+                !finalStreamUrl.includes('rdembed.online') &&
+                !finalStreamUrl.includes('superflixapi.')
+                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen'
+                  : undefined
+              }
               referrerPolicy="origin"
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen; screen-wake-lock"
               onLoad={() => setIsIframeLoaded(true)}

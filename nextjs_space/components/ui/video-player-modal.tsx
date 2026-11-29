@@ -18,7 +18,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion'
 import { ContentItem } from '@/lib/types'
 import { Button } from './button'
-import { embedProviders, getProvider, getNextProvider } from '@/lib/services/embed-providers'
+import { embedProviders, getProvider, getNextProvider, urlSupportsSandbox } from '@/lib/services/embed-providers'
 import { SmartPlayerEngine } from '@/lib/services/smart-player-engine'
 
 interface VideoPlayerModalProps {
@@ -218,14 +218,16 @@ export function VideoPlayerModal({
         setDubladoOptions(apiDubOptions)
         setLegendadoOptions(mergedLegendado)
 
-        // If the current provider does NOT have a native audio selector (i.e. the other players)
+        // If the current provider does NOT have a native audio selector and is NOT autoPlayDublado
         // AND Dublado is available in the API, show the "Selecione um Áudio (DUBLADO | LEGENDADO)" screen!
-        if (!provider.hasNativeAudioSelector && apiHasDublado && apiDubOptions.length > 0) {
+        if (!provider.hasNativeAudioSelector && !provider.autoPlayDublado && apiHasDublado && apiDubOptions.length > 0) {
           setActiveAudioTab('pt-br')
           setSelectedAudioLang('pt-br')
           setShowAudioSelectorScreen(true)
           setPlayerUrl(result.url)
         } else {
+          setActiveAudioTab('pt-br')
+          setSelectedAudioLang('pt-br')
           setShowAudioSelectorScreen(false)
           setPlayerUrl(result.url)
         }
@@ -663,7 +665,7 @@ export function VideoPlayerModal({
               )}
             </AnimatePresence>
 
-            {/* High-Performance Clean Player Frame */}
+            {/* High-Performance Clean Player Frame with Strict Anti-Popup Sandbox */}
             {playerUrl && !iframeError ? (
               <iframe
                 ref={iframeRef}
@@ -671,6 +673,11 @@ export function VideoPlayerModal({
                 src={playerUrl}
                 className="w-full h-full border-0"
                 allowFullScreen
+                sandbox={
+                  urlSupportsSandbox(playerUrl)
+                    ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen'
+                    : undefined
+                }
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                 referrerPolicy="origin"
                 title={`Reproduzindo ${content.title}`}
