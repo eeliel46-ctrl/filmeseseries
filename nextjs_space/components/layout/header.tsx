@@ -4,7 +4,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useState, useEffect } from 'react'
-import { Search, Bell, User, LogOut, Heart } from 'lucide-react'
+import { Search, Bell, LogOut, Heart, Home, Tv, Film, Clapperboard, Flame, Bookmark } from 'lucide-react'
 import { signOut, useSession } from 'next-auth/react'
 import {
   DropdownMenu,
@@ -13,7 +13,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MOVIE_GENRES, TV_GENRES } from '@/lib/genres'
 import { Button } from '@/components/ui/button'
 
 export function Header() {
@@ -44,77 +43,59 @@ export function Header() {
   }
 
   const navItems = [
-    { name: 'Início', href: '/' },
-    { name: 'TV Ao Vivo', href: '/canais' },
-    { name: 'Séries', href: '/series' },
-    { name: 'Filmes', href: '/movies' },
-    { name: 'Bombando', href: '/lancamentos' },
-    { name: 'Minha Lista', href: '/my-list' },
+    { name: 'Início', href: '/', icon: Home },
+    { name: 'TV Ao Vivo', href: '/canais', icon: Tv, live: true },
+    { name: 'Filmes', href: '/movies', icon: Film },
+    { name: 'Séries', href: '/series', icon: Clapperboard },
+    { name: 'Bombando', href: '/lancamentos', icon: Flame },
+    { name: 'Minha Lista', href: '/my-list', icon: Bookmark },
   ]
 
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        scrolled ? 'bg-black/95 backdrop-blur-md border-b border-white/5' : 'bg-gradient-to-b from-black/80 to-transparent'
+        scrolled ? 'bg-[#09090b]/95 backdrop-blur-xl border-b border-white/10 shadow-lg' : 'bg-gradient-to-b from-black/90 via-black/60 to-transparent'
       }`}
     >
-      <div className="flex items-center justify-between px-4 py-4 md:px-8 lg:px-12">
-        {/* Logo and Navigation */}
-        <div className="flex items-center space-x-10">
+      <div className="flex items-center justify-between px-4 py-3.5 md:px-8 lg:px-12">
+        {/* Logo and Horizontal Icon Navigation */}
+        <div className="flex items-center space-x-6 lg:space-x-8">
           <Link 
             href="/" 
-            className="bg-netflix-red px-2 py-0.5 transform -skew-x-12 inline-block transition-transform hover:scale-105 active:scale-95 shadow-xl"
+            className="bg-netflix-red px-2 py-0.5 transform -skew-x-12 inline-block transition-transform hover:scale-105 active:scale-95 shadow-xl flex-shrink-0"
           >
-            <span className="text-white text-2xl font-black tracking-tighter block transform skew-x-12 uppercase">
+            <span className="text-white text-xl sm:text-2xl font-black tracking-tighter block transform skew-x-12 uppercase">
               REVERSA
             </span>
           </Link>
 
-          <nav className="hidden lg:flex items-center space-x-7">
-            <Link href="/" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white ${pathname === '/' ? 'text-white' : 'text-white/50'}`}>Início</Link>
-            
-            <Link 
-              href="/canais" 
-              className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white flex items-center gap-1.5 ${
-                pathname === '/canais' ? 'text-white' : 'text-white/50'
-              }`}
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-              </span>
-              TV Ao Vivo
-            </Link>
-
-            {/* Restored Genre Dropdowns */}
-            <DropdownMenu>
-              <DropdownMenuTrigger className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white flex items-center gap-1 ${pathname.startsWith('/series') ? 'text-white' : 'text-white/50'}`}>
-                Séries
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="bg-zinc-900/95 border-white/10 backdrop-blur-xl max-h-[70vh] overflow-y-auto scrollbar-hide">
-                <DropdownMenuItem onClick={() => router.push('/series')} className="text-white hover:bg-white/10 cursor-pointer uppercase text-[10px] font-black tracking-widest">Todas as Séries</DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/5" />
-                {TV_GENRES.map((g) => (
-                  <DropdownMenuItem key={g.id} onClick={() => router.push(`/series?genre=${g.id}`)} className="text-white/70 hover:text-white hover:bg-white/10 cursor-pointer text-[10px] font-bold uppercase tracking-widest">{g.name}</DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white flex items-center gap-1 ${pathname.startsWith('/movies') ? 'text-white' : 'text-white/50'}`}>
-                Filmes
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="bg-zinc-900/95 border-white/10 backdrop-blur-xl max-h-[70vh] overflow-y-auto scrollbar-hide">
-                <DropdownMenuItem onClick={() => router.push('/movies')} className="text-white hover:bg-white/10 cursor-pointer uppercase text-[10px] font-black tracking-widest">Todos os Filmes</DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/5" />
-                {MOVIE_GENRES.map((g) => (
-                  <DropdownMenuItem key={g.id} onClick={() => router.push(`/movies?genre=${g.id}`)} className="text-white/70 hover:text-white hover:bg-white/10 cursor-pointer text-[10px] font-bold uppercase tracking-widest">{g.name}</DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Link href="/lancamentos" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white ${pathname === '/lancamentos' ? 'text-white' : 'text-white/50'}`}>Bombando</Link>
-            <Link href="/my-list" className={`text-[11px] font-black uppercase tracking-[0.2em] transition-colors hover:text-white ${pathname === '/my-list' ? 'text-white' : 'text-white/50'}`}>Minha Lista</Link>
+          <nav className="hidden lg:flex items-center gap-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const isActive =
+                item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold tracking-wide transition-all ${
+                    isActive
+                      ? 'bg-white/15 text-white border border-white/15 shadow-sm'
+                      : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
+                  }`}
+                >
+                  {item.live ? (
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                    </span>
+                  ) : (
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-red-500' : 'text-zinc-400'}`} />
+                  )}
+                  <span>{item.name}</span>
+                </Link>
+              )
+            })}
           </nav>
         </div>
 

@@ -7,7 +7,6 @@ import { motion } from 'framer-motion'
 import { ContentItem } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { useUISound } from '@/lib/hooks/use-ui-sound'
 
 interface ContentCardProps {
   content: ContentItem
@@ -17,6 +16,7 @@ interface ContentCardProps {
   isInList?: boolean
   onViewDetails?: (content: ContentItem) => void
   size?: 'small' | 'medium' | 'large'
+  fluid?: boolean
 }
 
 export function ContentCard({ 
@@ -26,10 +26,10 @@ export function ContentCard({
   onRemoveFromList, 
   isInList = false,
   onViewDetails,
-  size = 'medium' 
+  size = 'medium',
+  fluid = false,
 }: ContentCardProps) {
   const [imageLoading, setImageLoading] = useState(true)
-  const { playHoverSound } = useUISound()
 
   const sizeClasses = {
     small: 'w-32 sm:w-40',
@@ -53,10 +53,9 @@ export function ContentCard({
 
   return (
     <motion.div
-      className={`group relative flex-none ${sizeClasses[size]} snap-start cursor-pointer overflow-hidden rounded-lg transition-all duration-500`}
+      className={`group relative ${fluid ? 'w-full' : `flex-none ${sizeClasses[size]}`} snap-start cursor-pointer overflow-hidden rounded-xl transition-all duration-300`}
       onClick={() => onViewDetails?.(content)}
-      onMouseEnter={playHoverSound}
-      whileHover={{ scale: 1.05 }}
+      whileHover={{ scale: 1.03 }}
     >
       {/* Poster Media Container */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-zinc-900 shadow-2xl transition-all duration-500">

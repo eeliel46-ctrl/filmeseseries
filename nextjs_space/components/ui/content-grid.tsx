@@ -26,10 +26,10 @@ export function ContentGrid({
 }: ContentGridProps) {
   if (loading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 md:gap-6">
         {Array.from({ length: 18 }).map((_, i) => (
           <div key={i} className="aspect-[2/3]">
-            <Skeleton className="w-full h-full rounded-lg" />
+            <Skeleton className="w-full h-full rounded-xl" />
           </div>
         ))}
       </div>
@@ -45,11 +45,12 @@ export function ContentGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-5 md:gap-6">
       {contents.map((content) => (
         <ContentCard
           key={content.id}
           content={content}
+          fluid
           onPlay={onPlay}
           onAddToList={onAddToList}
           onRemoveFromList={onRemoveFromList}

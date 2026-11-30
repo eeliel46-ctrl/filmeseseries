@@ -241,19 +241,38 @@ class TMDbService {
     return `${this.imageBaseURL}/${size}${path}`
   }
 
-  // Discover movies with pagination
+  // Discover movies with pagination and filters
   async getDiscoverMovies(
     page: number = 1,
     genreId?: number,
-    options?: { watchProvider?: string; companyId?: string }
+    options?: {
+      watchProvider?: string
+      companyId?: string
+      sortBy?: string
+      year?: string
+      minRating?: number
+    }
   ) {
     if (this.isKeyValid()) {
       try {
+        const yearParams: Record<string, string> = {}
+        if (options?.year) {
+          if (options.year === 'classic') {
+            yearParams['primary_release_date.lte'] = '2009-12-31'
+          } else if (options.year.includes('-')) {
+            const [startY, endY] = options.year.split('-')
+            yearParams['primary_release_date.gte'] = `${startY}-01-01`
+            yearParams['primary_release_date.lte'] = `${endY}-12-31`
+          } else {
+            yearParams['primary_release_year'] = options.year
+          }
+        }
+
         const response = await axios.get(`${this.baseURL}/discover/movie`, {
           params: {
             api_key: this.apiKey,
             language: 'pt-BR',
-            sort_by: 'popularity.desc',
+            sort_by: options?.sortBy || 'popularity.desc',
             page,
             include_adult: false,
             include_video: false,
@@ -261,7 +280,10 @@ class TMDbService {
             ...(options?.watchProvider
               ? { with_watch_providers: options.watchProvider, watch_region: 'BR' }
               : {}),
-            ...(options?.companyId ? { with_companies: options.companyId } : {})
+            ...(options?.companyId ? { with_companies: options.companyId } : {}),
+            ...(options?.minRating ? { 'vote_average.gte': options.minRating, 'vote_count.gte': 50 } : {}),
+            ...(options?.sortBy === 'vote_average.desc' ? { 'vote_count.gte': 150 } : {}),
+            ...yearParams,
           }
         })
 
@@ -304,19 +326,44 @@ class TMDbService {
     }
   }
 
-  // Discover TV shows with pagination
+  // Discover TV shows with pagination and filters
   async getDiscoverTVShows(
     page: number = 1,
     genreId?: number,
-    options?: { watchProvider?: string; networkId?: string; companyId?: string }
+    options?: {
+      watchProvider?: string
+      networkId?: string
+      companyId?: string
+      sortBy?: string
+      year?: string
+      minRating?: number
+    }
   ) {
     if (this.isKeyValid()) {
       try {
+        const yearParams: Record<string, string> = {}
+        if (options?.year) {
+          if (options.year === 'classic') {
+            yearParams['first_air_date.lte'] = '2009-12-31'
+          } else if (options.year.includes('-')) {
+            const [startY, endY] = options.year.split('-')
+            yearParams['first_air_date.gte'] = `${startY}-01-01`
+            yearParams['first_air_date.lte'] = `${endY}-12-31`
+          } else {
+            yearParams['first_air_date_year'] = options.year
+          }
+        }
+
+        const sortBy =
+          options?.sortBy === 'primary_release_date.desc'
+            ? 'first_air_date.desc'
+            : options?.sortBy || 'popularity.desc'
+
         const response = await axios.get(`${this.baseURL}/discover/tv`, {
           params: {
             api_key: this.apiKey,
             language: 'pt-BR',
-            sort_by: 'popularity.desc',
+            sort_by: sortBy,
             page,
             include_adult: false,
             ...(genreId ? { with_genres: genreId } : {}),
@@ -324,7 +371,10 @@ class TMDbService {
               ? { with_watch_providers: options.watchProvider, watch_region: 'BR' }
               : {}),
             ...(options?.networkId ? { with_networks: options.networkId } : {}),
-            ...(options?.companyId ? { with_companies: options.companyId } : {})
+            ...(options?.companyId ? { with_companies: options.companyId } : {}),
+            ...(options?.minRating ? { 'vote_average.gte': options.minRating, 'vote_count.gte': 30 } : {}),
+            ...(sortBy === 'vote_average.desc' ? { 'vote_count.gte': 100 } : {}),
+            ...yearParams,
           }
         })
 
