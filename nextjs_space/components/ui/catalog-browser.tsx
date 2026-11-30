@@ -292,11 +292,11 @@ export function CatalogBrowser({
           </div>
 
           {/* Genre Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-hide">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => handleGenreSelect(undefined)}
-              className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+              className={`px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold whitespace-nowrap transition-all ${
                 !activeGenre
                   ? 'bg-[#e50914] text-white shadow-lg shadow-red-600/30'
                   : 'bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 border border-white/10'
@@ -311,7 +311,7 @@ export function CatalogBrowser({
                   key={g.id}
                   type="button"
                   onClick={() => handleGenreSelect(g.id)}
-                  className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  className={`px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all ${
                     isSelected
                       ? 'bg-[#e50914] text-white shadow-lg shadow-red-600/30'
                       : 'bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 border border-white/10'
