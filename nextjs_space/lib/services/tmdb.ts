@@ -416,6 +416,173 @@ class TMDbService {
       }
     }
   }
+
+  // Search catalog with pagination and optional filters
+  async searchCatalog(
+    query: string,
+    type: 'movie' | 'tv',
+    page: number = 1,
+    limit: number = 40,
+    options?: {
+      genreId?: number
+      year?: string
+      minRating?: number
+      sortBy?: string
+    }
+  ) {
+    if (this.isKeyValid()) {
+      try {
+        const baseParams: Record<string, any> = {
+          api_key: this.apiKey,
+          language: 'pt-BR',
+          query,
+          include_adult: false,
+        }
+
+        if (options?.year && /^\d{4}$/.test(options.year)) {
+          if (type === 'movie') {
+            baseParams.primary_release_year = options.year
+          } else {
+            baseParams.first_air_date_year = options.year
+          }
+        }
+
+        let rawResults: any[] = []
+        let apiTotalPages = 1
+        let apiTotalResults = 0
+
+        if (limit === 40) {
+          const tmdbPage1 = (page - 1) * 2 + 1
+          const tmdbPage2 = (page - 1) * 2 + 2
+
+          const res1 = await axios.get(`${this.baseURL}/search/${type}`, {
+            params: { ...baseParams, page: tmdbPage1 },
+          })
+          apiTotalPages = res1.data.total_pages || 1
+          apiTotalResults = res1.data.total_results || 0
+
+          let combined = res1.data.results || []
+          if (apiTotalPages >= tmdbPage2) {
+            const res2 = await axios.get(`${this.baseURL}/search/${type}`, {
+              params: { ...baseParams, page: tmdbPage2 },
+            })
+            combined = [...combined, ...(res2.data.results || [])]
+          }
+
+          const seen = new Set<string>()
+          rawResults = combined.filter((item: any) => {
+            const idStr = item?.id != null ? String(item.id) : ''
+            if (!idStr || seen.has(idStr)) return false
+            seen.add(idStr)
+            return true
+          })
+        } else {
+          const res1 = await axios.get(`${this.baseURL}/search/${type}`, {
+            params: { ...baseParams, page },
+          })
+          apiTotalPages = res1.data.total_pages || 1
+          apiTotalResults = res1.data.total_results || 0
+          rawResults = res1.data.results || []
+        }
+
+        // Apply optional client-side filters on raw TMDB items
+        let filtered = rawResults
+        if (options?.genreId) {
+          filtered = filtered.filter(
+            (item: any) => Array.isArray(item.genre_ids) && item.genre_ids.includes(options.genreId)
+          )
+        }
+        if (options?.minRating) {
+          filtered = filtered.filter(
+            (item: any) => (item.vote_average || 0) >= options.minRating!
+          )
+        }
+        if (options?.year) {
+          filtered = filtered.filter((item: any) => {
+            const dateStr = item.release_date || item.first_air_date || ''
+            const match = /^(\d{4})/.exec(dateStr)
+            if (!match) return false
+            const itemYear = parseInt(match[1], 10)
+            if (options.year === 'classic') {
+              return itemYear <= 2009
+            }
+            if (options.year!.includes('-')) {
+              const [startStr, endStr] = options.year!.split('-')
+              const startY = parseInt(startStr, 10)
+              const endY = parseInt(endStr, 10)
+              return itemYear >= startY && itemYear <= endY
+            }
+            return String(itemYear) === options.year
+          })
+        }
+
+        // Preserve TMDB's natural search relevance order when sortBy is 'popularity.desc' or unset
+        if (options?.sortBy && options.sortBy !== 'popularity.desc') {
+          filtered = [...filtered]
+          if (options.sortBy === 'vote_average.desc') {
+            filtered.sort((a: any, b: any) => (b.vote_average || 0) - (a.vote_average || 0))
+          } else if (options.sortBy === 'primary_release_date.desc') {
+            filtered.sort((a: any, b: any) =>
+              (b.release_date || b.first_air_date || '').localeCompare(
+                a.release_date || a.first_air_date || ''
+              )
+            )
+          } else if (options.sortBy === 'vote_count.desc') {
+            filtered.sort((a: any, b: any) => (b.vote_count || 0) - (a.vote_count || 0))
+          }
+        }
+
+        const transformedResults = filtered.map((item: any) =>
+          this.convertToContentItem(item, type)
+        )
+
+        const total_pages =
+          limit === 40
+            ? Math.max(1, Math.ceil(apiTotalPages / 2))
+            : Math.max(1, apiTotalPages)
+
+        return {
+          results: transformedResults,
+          page,
+          total_pages,
+          total_results: apiTotalResults || transformedResults.length,
+        }
+      } catch (error) {
+        console.error('Error searching catalog from TMDb:', error)
+        return { results: [], page: 1, total_pages: 1, total_results: 0 }
+      }
+    } else {
+      const results = await this.search(query, type)
+      let converted = results.map((item: any) => this.convertToContentItem(item, type))
+
+      if (options?.minRating) {
+        converted = converted.filter((item: ContentItem) => {
+          const r = item.rating ? parseFloat(item.rating) : 0
+          return r >= options.minRating!
+        })
+      }
+      if (options?.year) {
+        converted = converted.filter((item: ContentItem) => {
+          if (!item.year) return false
+          const itemYear = parseInt(item.year, 10)
+          if (isNaN(itemYear)) return false
+          if (options.year === 'classic') return itemYear <= 2009
+          if (options.year!.includes('-')) {
+            const [startStr, endStr] = options.year!.split('-')
+            return itemYear >= parseInt(startStr, 10) && itemYear <= parseInt(endStr, 10)
+          }
+          return item.year === options.year
+        })
+      }
+
+      return {
+        results: converted,
+        page: 1,
+        total_pages: 1,
+        total_results: converted.length,
+      }
+    }
+  }
 }
 
 export const tmdbService = new TMDbService()

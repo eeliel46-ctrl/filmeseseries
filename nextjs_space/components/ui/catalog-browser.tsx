@@ -12,6 +12,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Search,
+  X,
 } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -45,6 +47,7 @@ export function CatalogBrowser({
   const router = useRouter()
   const searchParams = useSearchParams()
   const catalogRef = useRef<HTMLDivElement>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const genreParam = searchParams?.get('genre')
   const activeGenre = genreParam ? parseInt(genreParam) : undefined
@@ -61,6 +64,8 @@ export function CatalogBrowser({
   const [sortBy, setSortBy] = useState('popularity.desc')
   const [yearFilter, setYearFilter] = useState('')
   const [minRating, setMinRating] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [items, setItems] = useState<ContentItem[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -71,12 +76,20 @@ export function CatalogBrowser({
 
   const { addToFavorites, removeFromFavorites, favoriteIds } = useFavorites()
 
-  // Reset to page 1 when filters change
+  // Debounce catalog search input
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim())
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  // Reset to page 1 when filters or search change
   useEffect(() => {
     setCurrentPage(1)
-  }, [activeGenre, sortBy, yearFilter, minRating])
+  }, [activeGenre, sortBy, yearFilter, minRating, debouncedSearch])
 
-  // Fetch 40 items per page
+  // Fetch 40 items per page (search or discover)
   useEffect(() => {
     let cancelled = false
     const fetchCatalog = async () => {
@@ -92,7 +105,14 @@ export function CatalogBrowser({
         if (yearFilter) params.set('year', yearFilter)
         if (minRating) params.set('minRating', minRating)
 
-        const res = await fetch(`/api/content/discover?${params.toString()}`)
+        const endpoint = debouncedSearch
+          ? `/api/content/search?${(() => {
+              params.set('q', debouncedSearch)
+              return params.toString()
+            })()}`
+          : `/api/content/discover?${params.toString()}`
+
+        const res = await fetch(endpoint)
         const data = await res.json()
         if (!cancelled) {
           setItems(Array.isArray(data?.results) ? data.results : [])
@@ -110,7 +130,7 @@ export function CatalogBrowser({
     return () => {
       cancelled = true
     }
-  }, [type, currentPage, activeGenre, sortBy, yearFilter, minRating])
+  }, [type, currentPage, activeGenre, sortBy, yearFilter, minRating, debouncedSearch])
 
   const featuredItem: ContentItem | undefined =
     (trendingList && trendingList[0]) || items[0]
@@ -285,6 +305,21 @@ export function CatalogBrowser({
               <span className="px-3 py-0.5 rounded-full bg-white/10 border border-white/10 text-xs font-semibold text-zinc-300">
                 {loading ? '...' : `${items.length} títulos`}
               </span>
+              {debouncedSearch && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('')
+                    setDebouncedSearch('')
+                  }}
+                  title="Limpar busca"
+                  className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-xs font-semibold text-red-200 transition-colors"
+                >
+                  <Search className="w-3 h-3" />
+                  <span>&ldquo;{debouncedSearch}&rdquo;</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
             <p className="text-xs sm:text-sm text-zinc-400">
               Explore o catálogo completo com filtros de gênero, ano e classificação.
@@ -324,49 +359,95 @@ export function CatalogBrowser({
           </div>
 
           {/* Refine Bar */}
-          <div className="flex flex-wrap items-center gap-3 py-3 px-4 rounded-2xl bg-zinc-900/60 border border-white/10 backdrop-blur-md">
-            <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400 mr-1">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-red-500" />
-              Refinar:
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3 px-4 rounded-2xl bg-zinc-900/60 border border-white/10 backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400 mr-1">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-red-500" />
+                Refinar:
+              </span>
 
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
-            >
-              <option value="popularity.desc">Mais Populares</option>
-              <option value="vote_average.desc">Melhor Avaliados</option>
-              <option value="primary_release_date.desc">Mais Recentes</option>
-              <option value="vote_count.desc">Mais Votados</option>
-            </select>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
+              >
+                <option value="popularity.desc">Mais Populares</option>
+                <option value="vote_average.desc">Melhor Avaliados</option>
+                <option value="primary_release_date.desc">Mais Recentes</option>
+                <option value="vote_count.desc">Mais Votados</option>
+              </select>
 
-            <select
-              value={yearFilter}
-              onChange={(e) => setYearFilter(e.target.value)}
-              className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
-            >
-              <option value="">Todos os Anos</option>
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
-              <option value="2023">2023</option>
-              <option value="2022">2022</option>
-              <option value="2020-2021">2020 - 2021</option>
-              <option value="2010-2019">2010 - 2019</option>
-              <option value="classic">Clássicos (antes de 2010)</option>
-            </select>
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
+              >
+                <option value="">Todos os Anos</option>
+                <option value="2026">2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+                <option value="2023">2023</option>
+                <option value="2022">2022</option>
+                <option value="2020-2021">2020 - 2021</option>
+                <option value="2010-2019">2010 - 2019</option>
+                <option value="classic">Clássicos (antes de 2010)</option>
+              </select>
 
-            <select
-              value={minRating}
-              onChange={(e) => setMinRating(e.target.value)}
-              className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
+              <select
+                value={minRating}
+                onChange={(e) => setMinRating(e.target.value)}
+                className="bg-zinc-950 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-red-500/60"
+              >
+                <option value="">Todas as Notas</option>
+                <option value="8">Nota 8+ ★</option>
+                <option value="7">Nota 7+ ★</option>
+                <option value="6">Nota 6+ ★</option>
+              </select>
+            </div>
+
+            {/* Catalog Search Input */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                setDebouncedSearch(searchInput.trim())
+                searchInputRef.current?.focus()
+              }}
+              className="relative w-full sm:w-72 md:w-80 lg:w-96 sm:ml-auto group"
             >
-              <option value="">Todas as Notas</option>
-              <option value="8">Nota 8+ ★</option>
-              <option value="7">Nota 7+ ★</option>
-              <option value="6">Nota 6+ ★</option>
-            </select>
+              <button
+                type="submit"
+                aria-label={type === 'movie' ? 'Buscar filme no catálogo' : 'Buscar série no catálogo'}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-red-500 hover:text-white transition-colors"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={
+                  type === 'movie'
+                    ? 'Buscar filme no catálogo...'
+                    : 'Buscar série no catálogo...'
+                }
+                className="w-full bg-zinc-950 border border-white/10 rounded-xl pl-9 pr-9 py-1.5 text-xs sm:text-sm font-medium text-white placeholder-zinc-500 focus:outline-none focus:border-red-500/60 focus:ring-1 focus:ring-red-500/40 transition-all"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('')
+                    setDebouncedSearch('')
+                    searchInputRef.current?.focus()
+                  }}
+                  aria-label="Limpar busca"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </form>
           </div>
 
           {/* ================= 40-ITEM GRID ================= */}
