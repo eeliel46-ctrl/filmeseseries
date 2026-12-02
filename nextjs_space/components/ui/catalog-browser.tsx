@@ -18,12 +18,14 @@ import {
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { ContentGrid } from '@/components/ui/content-grid'
+import { ContinueWatchingRow } from '@/components/ui/continue-watching-row'
 import { VideoPlayerModal } from '@/components/ui/video-player-modal'
 import { ContentDetailsModal } from '@/components/ui/content-details-modal'
 import { SeasonEpisodeModal } from '@/components/ui/season-episode-modal'
 import { Button } from '@/components/ui/button'
 import { useContent } from '@/hooks/use-content'
 import { useFavorites } from '@/hooks/use-favorites'
+import { useContinueWatching } from '@/hooks/use-continue-watching'
 import { ContentItem } from '@/lib/types'
 
 interface GenreItem {
@@ -75,6 +77,11 @@ export function CatalogBrowser({
   })
 
   const { addToFavorites, removeFromFavorites, favoriteIds } = useFavorites()
+  const { items: continueWatchingItems, removeItem: removeWatchedItem } = useContinueWatching()
+
+  const watchedForType = continueWatchingItems.filter((item) =>
+    type === 'movie' ? item.type === 'movie' : item.type !== 'movie'
+  )
 
   // Debounce catalog search input
   useEffect(() => {
@@ -143,12 +150,24 @@ export function CatalogBrowser({
     setSelectedContent(content)
     setShowDetails(false)
     if (content.type === 'series' || content.type === 'anime') {
-      setSelectedSeason(1)
-      setSelectedEpisode(1)
+      const saved = continueWatchingItems.find(
+        (i) => i.id === String(content.id) || i.tmdbId === String(content.tmdbId || content.id)
+      )
+      setSelectedSeason(saved?.season || 1)
+      setSelectedEpisode(saved?.episode || 1)
       setShowSeasonEpisode(true)
     } else {
       setShowPlayer(true)
     }
+  }
+
+  const handlePlayDirect = (content: ContentItem, season: number = 1, episode: number = 1) => {
+    setSelectedContent(content)
+    setSelectedSeason(season)
+    setSelectedEpisode(episode)
+    setShowDetails(false)
+    setShowSeasonEpisode(false)
+    setShowPlayer(true)
   }
 
   const handlePlayEpisode = (season: number, episode: number) => {
@@ -296,6 +315,26 @@ export function CatalogBrowser({
           ref={catalogRef}
           className="px-4 sm:px-8 lg:px-12 pt-4 space-y-6 max-w-[1600px] mx-auto"
         >
+          {/* Continue Watching Row for Movies or Series */}
+          {!debouncedSearch && !activeGenre && currentPage === 1 && watchedForType.length > 0 && (
+            <div className="pb-4">
+              <ContinueWatchingRow
+                title={
+                  type === 'movie'
+                    ? 'Continuar Assistindo — Filmes'
+                    : 'Continuar Assistindo — Séries'
+                }
+                items={watchedForType}
+                onPlay={handlePlayDirect}
+                onViewDetails={handleViewDetails}
+                onAddToList={(c) => addToFavorites(c)}
+                onRemoveFromList={(c) => removeFromFavorites(c.id)}
+                onRemoveWatched={removeWatchedItem}
+                favoriteIds={favoriteIds}
+              />
+            </div>
+          )}
+
           {/* Title & Count */}
           <div className="space-y-1.5">
             <div className="flex items-center gap-3 flex-wrap">

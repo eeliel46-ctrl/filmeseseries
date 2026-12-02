@@ -1,12 +1,23 @@
 'use client'
 
 import { useRef } from 'react'
-import { Play, Plus, Check, ThumbsUp, Info, X, ChevronLeft, ChevronRight, Film } from 'lucide-react'
+import {
+  Play,
+  Plus,
+  Check,
+  ThumbsUp,
+  Info,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+} from 'lucide-react'
 import { motion } from 'framer-motion'
 import { WatchedItem } from '@/hooks/use-continue-watching'
 import { ContentItem } from '@/lib/types'
 
 interface ContinueWatchingRowProps {
+  title?: string
   items: WatchedItem[]
   onPlay: (content: ContentItem, season?: number, episode?: number) => void
   onViewDetails: (content: ContentItem) => void
@@ -24,13 +35,14 @@ const FALLBACK_BACKDROPS: Record<string, string> = {
 }
 
 export function ContinueWatchingRow({
+  title = 'Continuar Assistindo',
   items,
   onPlay,
   onViewDetails,
   onAddToList,
   onRemoveFromList,
   onRemoveWatched,
-  favoriteIds
+  favoriteIds,
 }: ContinueWatchingRowProps) {
   const rowRef = useRef<HTMLDivElement>(null)
 
@@ -38,7 +50,8 @@ export function ContinueWatchingRow({
     if (!rowRef.current) return
     const { scrollLeft, clientWidth } = rowRef.current
     const scrollAmount = clientWidth * 0.75
-    const targetScroll = direction === 'left' ? scrollLeft - scrollAmount : scrollLeft + scrollAmount
+    const targetScroll =
+      direction === 'left' ? scrollLeft - scrollAmount : scrollLeft + scrollAmount
     rowRef.current.scrollTo({ left: targetScroll, behavior: 'smooth' })
   }
 
@@ -52,7 +65,7 @@ export function ContinueWatchingRow({
     rating: item.rating,
     year: '2026',
     overview: '',
-    genres: item.genres
+    genres: item.genres,
   })
 
   if (!items || items.length === 0) return null
@@ -62,7 +75,7 @@ export function ContinueWatchingRow({
       {/* Section Title */}
       <div className="flex items-center justify-between px-2">
         <h2 className="text-xl md:text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2">
-          Continuar Assistindo
+          {title}
         </h2>
       </div>
 
@@ -85,22 +98,28 @@ export function ContinueWatchingRow({
           {items.map((item) => {
             const content = toContentItem(item)
             const isInList = favoriteIds.includes(item.id)
-            const fallbackSrc = FALLBACK_BACKDROPS[item.id] || item.backdrop || item.poster || ''
+            const isMovie = item.type === 'movie'
+            const seasonNum = item.season || 1
+            const episodeNum = item.episode || 1
+            const fallbackSrc =
+              FALLBACK_BACKDROPS[item.id] || item.backdrop || item.poster || ''
+            const thumbSrc =
+              (!isMovie && item.episodeStill) || item.backdrop || fallbackSrc
 
             return (
               <motion.div
-                key={item.id}
+                key={`${item.id}-${seasonNum}-${episodeNum}`}
                 whileHover={{ scale: 1.03, y: -4 }}
                 transition={{ type: 'spring', damping: 22, stiffness: 300 }}
                 className="flex-none w-64 sm:w-72 md:w-80 bg-zinc-950/95 border border-white/10 rounded-2xl overflow-hidden shadow-xl hover:border-netflix-red/60 transition-colors group/card flex flex-col"
               >
                 {/* Thumbnail Container */}
-                <div 
+                <div
                   className="relative aspect-video w-full bg-zinc-900 overflow-hidden cursor-pointer"
-                  onClick={() => onPlay(content, item.season, item.episode)}
+                  onClick={() => onPlay(content, seasonNum, episodeNum)}
                 >
                   <img
-                    src={item.backdrop || fallbackSrc}
+                    src={thumbSrc}
                     alt={item.title}
                     loading="lazy"
                     onError={(e) => {
@@ -113,18 +132,40 @@ export function ContinueWatchingRow({
                   />
 
                   {/* Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/30 pointer-events-none" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/40 pointer-events-none" />
 
-                  {/* Top-Right Duration / Season Episode Pill */}
-                  <div className="absolute top-2 right-2 px-2 py-0.5 bg-black/80 backdrop-blur-sm rounded text-[9px] font-black text-white/90 border border-white/15">
-                    {item.durationStr}
+                  {/* Top-Left Season & Episode Badge (Netflix Series Style) */}
+                  {!isMovie && (
+                    <div className="absolute top-2.5 left-2.5 px-2 py-0.5 bg-[#e50914] text-white rounded text-[10px] font-black uppercase tracking-wider shadow-lg border border-red-400/30">
+                      T{seasonNum}:E{episodeNum}
+                    </div>
+                  )}
+
+                  {/* Top-Right Stopped Minute / Total Duration Pill */}
+                  <div className="absolute top-2.5 right-2.5 px-2 py-0.5 bg-black/85 backdrop-blur-md rounded text-[10px] font-mono font-bold text-white border border-white/15 flex items-center gap-1 shadow-lg">
+                    <Clock className="w-2.5 h-2.5 text-netflix-red" />
+                    <span>{item.stoppedAtStr}</span>
+                    <span className="text-white/40">/</span>
+                    <span className="text-white/70">{item.durationStr}</span>
                   </div>
 
-                  {/* Bottom-Left Title */}
-                  <div className="absolute bottom-3 left-3 right-3">
+                  {/* Bottom-Left Title + Episode / Stopped Subtitle */}
+                  <div className="absolute bottom-3 left-3 right-3 space-y-0.5">
                     <h3 className="text-white font-black text-sm uppercase tracking-wider truncate italic drop-shadow-lg">
                       {item.title}
                     </h3>
+                    {!isMovie ? (
+                      <p className="text-[11px] font-bold text-zinc-200 truncate drop-shadow-md">
+                        <span className="text-red-400 font-black">
+                          T{seasonNum}:E{episodeNum}
+                        </span>
+                        {item.episodeTitle ? ` "${item.episodeTitle}"` : ''}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] font-semibold text-zinc-300 truncate drop-shadow-md">
+                        Parou em {item.stoppedAtStr}
+                      </p>
+                    )}
                   </div>
 
                   {/* Center Play Button on Hover */}
@@ -134,36 +175,48 @@ export function ContinueWatchingRow({
                     </div>
                   </div>
 
-                  {/* Red Progress Bar */}
-                  <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
+                  {/* Netflix Red Progress Bar */}
+                  <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/25">
                     <div
-                      className="h-full bg-netflix-red shadow-lg shadow-netflix-red/50 transition-all duration-500"
+                      className="h-full bg-[#e50914] shadow-lg shadow-netflix-red/50 transition-all duration-500"
                       style={{ width: `${item.progressPercent}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Below Thumbnail Controls & Metadata */}
+                {/* Below Thumbnail Controls & Netflix Resume Info */}
                 <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
                   {/* Action Buttons */}
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-2">
                       {/* Play Button */}
                       <button
-                        onClick={() => onPlay(content, item.season, item.episode)}
+                        onClick={() => onPlay(content, seasonNum, episodeNum)}
                         className="w-8 h-8 rounded-full bg-white text-black hover:bg-zinc-200 flex items-center justify-center transition-all shadow-md active:scale-95"
-                        title="Continuar Assistindo"
+                        title={
+                          !isMovie
+                            ? `Continuar T${seasonNum}:E${episodeNum} em ${item.stoppedAtStr}`
+                            : `Continuar em ${item.stoppedAtStr}`
+                        }
                       >
                         <Play className="w-4 h-4 fill-current ml-0.5" />
                       </button>
 
                       {/* Add to List Button */}
                       <button
-                        onClick={() => (isInList ? onRemoveFromList(content) : onAddToList(content))}
+                        onClick={() =>
+                          isInList ? onRemoveFromList(content) : onAddToList(content)
+                        }
                         className="w-8 h-8 rounded-full border border-white/20 text-white hover:bg-white/10 flex items-center justify-center transition-all active:scale-95"
-                        title={isInList ? 'Remover da Lista' : 'Adicionar à Minha Lista'}
+                        title={
+                          isInList ? 'Remover da Lista' : 'Adicionar à Minha Lista'
+                        }
                       >
-                        {isInList ? <Check className="w-4 h-4 text-emerald-400" /> : <Plus className="w-4 h-4" />}
+                        {isInList ? (
+                          <Check className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
                       </button>
 
                       {/* Like Button */}
@@ -174,11 +227,13 @@ export function ContinueWatchingRow({
                         <ThumbsUp className="w-3.5 h-3.5" />
                       </button>
 
-                      {/* Details Info Button */}
+                      {/* Details / Episodes Info Button */}
                       <button
                         onClick={() => onViewDetails(content)}
                         className="w-8 h-8 rounded-full border border-white/20 text-white hover:bg-white/10 flex items-center justify-center transition-all active:scale-95"
-                        title="Ver Detalhes"
+                        title={
+                          !isMovie ? 'Episódios e Detalhes' : 'Ver Detalhes'
+                        }
                       >
                         <Info className="w-4 h-4" />
                       </button>
@@ -188,15 +243,43 @@ export function ContinueWatchingRow({
                     <button
                       onClick={() => onRemoveWatched(item.id)}
                       className="w-7 h-7 rounded-full text-white/40 hover:text-white hover:bg-white/10 flex items-center justify-center transition-all"
-                      title="Remover da lista de continuar assistindo"
+                      title="Remover de Continuar Assistindo"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
 
+                  {/* Netflix Exact Stopped Position Strip */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/10 text-[11px]">
+                    {!isMovie ? (
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className="font-black text-white shrink-0">
+                          T{seasonNum}:E{episodeNum}
+                        </span>
+                        <span className="text-white/30">•</span>
+                        <span className="text-zinc-300 shrink-0">Parou em</span>
+                        <span className="font-mono font-bold text-red-400 shrink-0">
+                          {item.stoppedAtStr}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 min-w-0 truncate">
+                        <span className="text-zinc-300 font-semibold">Parou em</span>
+                        <span className="font-mono font-bold text-red-400">
+                          {item.stoppedAtStr}
+                        </span>
+                      </div>
+                    )}
+                    <span className="text-[10px] font-semibold text-zinc-400 shrink-0">
+                      {item.remainingStr}
+                    </span>
+                  </div>
+
                   {/* Metadata Tag Row */}
                   <div className="flex items-center space-x-2 text-[10px] font-black uppercase tracking-wider">
-                    <span className="text-emerald-400 font-bold">{item.matchPercent}% Relevante</span>
+                    <span className="text-emerald-400 font-bold">
+                      {item.matchPercent}% Relevante
+                    </span>
                     <span className="px-1.5 py-0.5 border border-white/20 rounded text-white/60 bg-white/5">
                       {item.ageRating}
                     </span>

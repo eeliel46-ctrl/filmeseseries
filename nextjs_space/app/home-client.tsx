@@ -31,7 +31,6 @@ export function HomeClient() {
   // Continue Watching Hook
   const {
     items: continueWatchingItems,
-    saveProgress,
     removeItem: removeWatchedItem
   } = useContinueWatching()
 
@@ -66,11 +65,13 @@ export function HomeClient() {
     setSelectedContent(content)
     setShowDetails(false)
     if (content.type === 'series' || content.type === 'anime') {
-      setSelectedSeason(season)
-      setSelectedEpisode(episode)
+      const watched = continueWatchingItems.find(
+        (i) => i.id === String(content.id) || i.tmdbId === String(content.tmdbId || content.id)
+      )
+      setSelectedSeason(watched?.season || season)
+      setSelectedEpisode(watched?.episode || episode)
       setShowSeasonEpisode(true)
     } else {
-      saveProgress(content, 1, 1, 20)
       setShowPlayer(true)
     }
   }
@@ -81,7 +82,6 @@ export function HomeClient() {
     setSelectedEpisode(episode)
     setShowDetails(false)
     setShowSeasonEpisode(false)
-    saveProgress(content, season, episode, 25)
     setShowPlayer(true)
   }
 
@@ -89,9 +89,6 @@ export function HomeClient() {
     setSelectedSeason(season)
     setSelectedEpisode(episode)
     setShowSeasonEpisode(false)
-    if (selectedContent) {
-      saveProgress(selectedContent, season, episode, 25)
-    }
     setShowPlayer(true)
   }
 

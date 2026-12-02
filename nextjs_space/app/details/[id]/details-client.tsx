@@ -11,6 +11,7 @@ import { ContentRow } from '@/components/ui/content-row'
 import { VideoPlayerModal } from '@/components/ui/video-player-modal'
 import { Button } from '@/components/ui/button'
 import { useFavorites } from '@/hooks/use-favorites'
+import { useContinueWatching, getWatchedItemFromStorage } from '@/hooks/use-continue-watching'
 import { ContentItem } from '@/lib/types'
 import { useContent } from '@/hooks/use-content'
 
@@ -96,7 +97,11 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
   const [upcomingNoticeEp, setUpcomingNoticeEp] = useState<Episode | null>(null)
 
   const { favoriteIds, addToFavorites, removeFromFavorites } = useFavorites()
+  const { items: continueWatchingItems } = useContinueWatching()
   const isInList = favoriteIds.includes(content.id)
+  const watchedItem = continueWatchingItems.find(
+    (i) => i.id === String(content.id) || i.tmdbId === String(content.tmdbId || content.id)
+  )
 
   // Fetch Trailer
   useEffect(() => {
@@ -156,6 +161,7 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
       if (content.type === 'movie') return
 
       setLoadingSeasons(true)
+      const saved = getWatchedItemFromStorage(content.id)
       try {
         const tmdbId = content.tmdbId || content.id
         const response = await fetch(`/api/content/tv?tmdbId=${tmdbId}`)
@@ -166,9 +172,14 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
             const filteredSeasons = data.seasons.filter((s: Season) => s.season_number > 0)
             setSeasons(filteredSeasons)
             if (filteredSeasons.length > 0) {
-              const firstSeasonNum = filteredSeasons[0].season_number
-              setSelectedSeason(firstSeasonNum)
-              fetchEpisodes(firstSeasonNum)
+              const prefSeason =
+                saved?.season &&
+                filteredSeasons.some((s: Season) => s.season_number === saved.season)
+                  ? saved.season
+                  : filteredSeasons[0].season_number
+              setSelectedSeason(prefSeason)
+              if (saved?.episode) setActiveEpisode(saved.episode)
+              fetchEpisodes(prefSeason)
             }
           } else if (typeof data.seasons === 'number') {
             const generatedSeasons: Season[] = []
@@ -181,8 +192,11 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
             }
             setSeasons(generatedSeasons)
             if (generatedSeasons.length > 0) {
-              setSelectedSeason(1)
-              fetchEpisodes(1)
+              const prefSeason =
+                saved?.season && saved.season <= data.seasons ? saved.season : 1
+              setSelectedSeason(prefSeason)
+              if (saved?.episode) setActiveEpisode(saved.episode)
+              fetchEpisodes(prefSeason)
             }
           }
         }
@@ -211,7 +225,12 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
   }
 
   const handlePlayMain = () => {
-    setActiveEpisode(1)
+    if (content.type !== 'movie' && watchedItem?.season && watchedItem?.episode) {
+      setSelectedSeason(watchedItem.season)
+      setActiveEpisode(watchedItem.episode)
+    } else {
+      setActiveEpisode(1)
+    }
     setShowPlayer(true)
   }
 
@@ -345,24 +364,49 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
                 </p>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center gap-4 pt-4">
-                  <Button
-                    size="lg"
-                    className="bg-white text-black hover:bg-white/90 font-black px-8 py-6 rounded-sm text-sm transition-all hover:scale-105 active:scale-95 shadow-2xl group"
-                    onClick={handlePlayMain}
-                  >
-                    <Play className="w-5 h-5 mr-2 fill-current transition-transform group-hover:scale-115" />
-                    ASSISTIR AGORA
-                  </Button>
+                <div className="space-y-3 pt-4">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Button
+                      size="lg"
+                      className="bg-white text-black hover:bg-white/90 font-black px-8 py-6 rounded-sm text-sm transition-all hover:scale-105 active:scale-95 shadow-2xl group"
+                      onClick={handlePlayMain}
+                    >
+                      <Play className="w-5 h-5 mr-2 fill-current transition-transform group-hover:scale-115" />
+                      {watchedItem
+                        ? content.type !== 'movie'
+                          ? `CONTINUAR T${watchedItem.season || 1}:E${watchedItem.episode || 1} (${watchedItem.stoppedAtStr})`
+                          : `CONTINUAR (${watchedItem.stoppedAtStr})`
+                        : 'ASSISTIR AGORA'}
+                    </Button>
 
-                  <Button
-                    size="lg"
-                    className="glass text-white hover:bg-white/10 font-black px-8 py-6 rounded-sm text-sm transition-all hover:scale-105 active:scale-95 border-white/10 flex items-center"
-                    onClick={handleToggleList}
-                  >
-                    {isInList ? <Check className="w-5 h-5 mr-2" /> : <Plus className="w-5 h-5 mr-2" />}
-                    {isInList ? 'MINHA LISTA' : 'ADICIONAR À LISTA'}
-                  </Button>
+                    <Button
+                      size="lg"
+                      className="glass text-white hover:bg-white/10 font-black px-8 py-6 rounded-sm text-sm transition-all hover:scale-105 active:scale-95 border-white/10 flex items-center"
+                      onClick={handleToggleList}
+                    >
+                      {isInList ? <Check className="w-5 h-5 mr-2" /> : <Plus className="w-5 h-5 mr-2" />}
+                      {isInList ? 'MINHA LISTA' : 'ADICIONAR À LISTA'}
+                    </Button>
+                  </div>
+
+                  {watchedItem && (
+                    <div className="max-w-sm space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
+                        <span>
+                          {content.type !== 'movie'
+                            ? `T${watchedItem.season || 1}:E${watchedItem.episode || 1}${watchedItem.episodeTitle ? ` "${watchedItem.episodeTitle}"` : ''} • Parou em ${watchedItem.stoppedAtStr}`
+                            : `Parou em ${watchedItem.stoppedAtStr}`}
+                        </span>
+                        <span className="text-white/50">{watchedItem.remainingStr}</span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+                        <div
+                          className="h-full bg-[#e50914] rounded-full transition-all"
+                          style={{ width: `${watchedItem.progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -427,6 +471,9 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {episodes.map((ep) => {
                   const releaseInfo = getEpisodeReleaseInfo(ep.air_date)
+                  const isStoppedEp =
+                    watchedItem?.season === selectedSeason &&
+                    watchedItem?.episode === ep.episode_number
                   const epThumbnail = ep.still_path 
                     ? (ep.still_path.startsWith('http') ? ep.still_path : `https://image.tmdb.org/t/p/w300${ep.still_path}`)
                     : content.backdrop || "https://images.pexels.com/videos/7901217/pexels-photo-7901217.jpeg?auto=compress&cs=tinysrgb&fit=crop&h=630&w=1200"
@@ -436,7 +483,9 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
                       key={ep.episode_number}
                       onClick={() => handleEpisodeClick(ep)}
                       className={`group cursor-pointer border rounded-2xl overflow-hidden transition-all duration-300 transform hover:-translate-y-1 flex flex-col h-full ${
-                        !releaseInfo.isReleased
+                        isStoppedEp
+                          ? 'bg-netflix-red/[0.08] border-netflix-red/60 hover:border-netflix-red'
+                          : !releaseInfo.isReleased
                           ? 'bg-blue-950/20 border-blue-500/20 hover:border-blue-500/40'
                           : 'bg-zinc-900/40 border-white/5 hover:border-netflix-red/30'
                       }`}
@@ -462,6 +511,19 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
                         <div className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/80 backdrop-blur-sm rounded text-[9px] font-black text-white/80 tracking-wider">
                           EP {ep.episode_number}
                         </div>
+                        {isStoppedEp && watchedItem && (
+                          <>
+                            <div className="absolute top-2 right-2 px-2 py-0.5 bg-black/85 backdrop-blur-sm rounded text-[9px] font-mono font-bold text-red-300 border border-netflix-red/40">
+                              Parou em {watchedItem.stoppedAtStr}
+                            </div>
+                            <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/25">
+                              <div
+                                className="h-full bg-[#e50914]"
+                                style={{ width: `${watchedItem.progressPercent}%` }}
+                              />
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Episode Info */}

@@ -407,7 +407,7 @@ export async function GET(request: NextRequest) {
       return `src="/api/player/proxy?url=${encodeURIComponent(p1)}&referer=${encodeURIComponent(targetUrl)}"`
     })
 
-    // 11. Inject auto-start script to guarantee instant stream start
+    // 11. Inject auto-start & playback time sync script
     const autoPlayScript = `
     <script>
       (function() {
@@ -422,6 +422,36 @@ export async function GET(request: NextRequest) {
         document.addEventListener('DOMContentLoaded', triggerPlayer);
         setTimeout(triggerPlayer, 200);
         setTimeout(triggerPlayer, 600);
+
+        var didSeekInitial = false;
+        function parseResumeSeconds() {
+          try {
+            var hashMatch = location.hash && location.hash.match(/t=(\\d+)/);
+            if (hashMatch) return parseInt(hashMatch[1], 10) || 0;
+          } catch(e) {}
+          return 0;
+        }
+
+        setInterval(function() {
+          try {
+            var vid = document.querySelector('video');
+            if (!vid) return;
+            if (!didSeekInitial && vid.readyState >= 1) {
+              var resumeAt = parseResumeSeconds();
+              if (resumeAt > 10 && (!vid.duration || resumeAt < vid.duration - 10)) {
+                vid.currentTime = resumeAt;
+              }
+              didSeekInitial = true;
+            }
+            if (vid.currentTime > 0 && window.top) {
+              window.top.postMessage({
+                type: 'REVERSA_PLAYER_TIME',
+                currentTime: vid.currentTime,
+                duration: vid.duration || 0
+              }, '*');
+            }
+          } catch(e) {}
+        }, 2000);
       })();
     </script>
     `

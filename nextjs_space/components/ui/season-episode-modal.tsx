@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ContentItem } from '@/lib/types'
 import { Button } from './button'
 import { ScrollArea } from './scroll-area'
+import { getWatchedItemFromStorage, WatchedItem } from '@/hooks/use-continue-watching'
 
 interface SeasonEpisodeModalProps {
   isOpen: boolean
@@ -86,6 +87,7 @@ export function SeasonEpisodeModal({
   const [loadingSeasons, setLoadingSeasons] = useState(false)
   const [loadingEpisodes, setLoadingEpisodes] = useState(false)
   const [upcomingNoticeEp, setUpcomingNoticeEp] = useState<Episode | null>(null)
+  const [savedWatched, setSavedWatched] = useState<WatchedItem | undefined>(undefined)
 
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
@@ -114,6 +116,8 @@ export function SeasonEpisodeModal({
       if (!content || !isOpen || content.type === 'movie') return
 
       setLoadingSeasons(true)
+      const watched = getWatchedItemFromStorage(content.id)
+      setSavedWatched(watched)
       try {
         const tmdbId = content.tmdbId || content.id
         const response = await fetch(`/api/content/tv?tmdbId=${tmdbId}`)
@@ -125,9 +129,13 @@ export function SeasonEpisodeModal({
             setSeasons(filteredSeasons)
 
             if (filteredSeasons.length > 0) {
-              const firstSeasonNum = filteredSeasons[0].season_number
-              setSelectedSeason(firstSeasonNum)
-              fetchEpisodes(firstSeasonNum)
+              const preferredSeason =
+                watched?.season &&
+                filteredSeasons.some((s: Season) => s.season_number === watched.season)
+                  ? watched.season
+                  : filteredSeasons[0].season_number
+              setSelectedSeason(preferredSeason)
+              fetchEpisodes(preferredSeason)
             }
           } else if (typeof data.seasons === 'number') {
             const generatedSeasons: Season[] = []
@@ -140,8 +148,12 @@ export function SeasonEpisodeModal({
             }
             setSeasons(generatedSeasons)
             if (generatedSeasons.length > 0) {
-              setSelectedSeason(generatedSeasons[0].season_number)
-              fetchEpisodes(generatedSeasons[0].season_number)
+              const preferredSeason =
+                watched?.season && watched.season <= data.seasons
+                  ? watched.season
+                  : generatedSeasons[0].season_number
+              setSelectedSeason(preferredSeason)
+              fetchEpisodes(preferredSeason)
             }
           }
         }
@@ -294,6 +306,9 @@ export function SeasonEpisodeModal({
                 <div className="space-y-3">
                   {episodes.map((episode) => {
                     const releaseInfo = getEpisodeReleaseInfo(episode.air_date)
+                    const isStoppedEpisode =
+                      savedWatched?.season === selectedSeason &&
+                      savedWatched?.episode === episode.episode_number
                     const stillImg = episode.still_path
                       ? (episode.still_path.startsWith('http')
                         ? episode.still_path
@@ -305,7 +320,9 @@ export function SeasonEpisodeModal({
                         key={episode.episode_number}
                         onClick={() => handleEpisodeClick(episode)}
                         className={`flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border transition-all duration-300 group cursor-pointer ${
-                          !releaseInfo.isReleased
+                          isStoppedEpisode
+                            ? 'bg-netflix-red/[0.08] border-netflix-red/60 hover:bg-netflix-red/[0.14]'
+                            : !releaseInfo.isReleased
                             ? 'bg-blue-950/20 border-blue-500/20 hover:border-blue-500/40'
                             : 'bg-zinc-900/50 border-white/5 hover:border-netflix-red/40 hover:bg-zinc-900/90'
                         }`}
@@ -343,6 +360,16 @@ export function SeasonEpisodeModal({
                           <div className="absolute bottom-2 left-2 px-2 py-0.5 bg-black/80 backdrop-blur-sm rounded text-[9px] font-black text-white tracking-wider">
                             EP {episode.episode_number}
                           </div>
+
+                          {/* Netflix Red Progress Bar on Stopped Episode */}
+                          {isStoppedEpisode && savedWatched && (
+                            <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/25">
+                              <div
+                                className="h-full bg-[#e50914]"
+                                style={{ width: `${savedWatched.progressPercent}%` }}
+                              />
+                            </div>
+                          )}
                         </div>
 
                         {/* Episode Info & Release Badges */}
@@ -352,20 +379,31 @@ export function SeasonEpisodeModal({
                               {episode.name}
                             </h4>
 
-                            {/* Release Date Badge */}
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${releaseInfo.badgeClass}`}>
-                              {!releaseInfo.isReleased ? (
-                                <>
-                                  <Clock className="w-3 h-3" />
-                                  <span>{releaseInfo.label}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                                  <span>{releaseInfo.label}</span>
-                                </>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {isStoppedEpisode && savedWatched && (
+                                <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border bg-netflix-red/20 text-red-200 border-netflix-red/40 flex items-center gap-1">
+                                  <Clock className="w-3 h-3 text-netflix-red" />
+                                  <span>
+                                    Parou em {savedWatched.stoppedAtStr} • {savedWatched.remainingStr}
+                                  </span>
+                                </span>
                               )}
-                            </span>
+
+                              {/* Release Date Badge */}
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center gap-1.5 ${releaseInfo.badgeClass}`}>
+                                {!releaseInfo.isReleased ? (
+                                  <>
+                                    <Clock className="w-3 h-3" />
+                                    <span>{releaseInfo.label}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                                    <span>{releaseInfo.label}</span>
+                                  </>
+                                )}
+                              </span>
+                            </div>
                           </div>
 
                           {episode.overview && (
