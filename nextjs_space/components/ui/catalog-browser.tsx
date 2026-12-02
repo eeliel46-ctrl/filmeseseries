@@ -557,6 +557,10 @@ export function CatalogBrowser({
         content={selectedContent}
         season={selectedSeason}
         episode={selectedEpisode}
+        onEpisodeChange={(s, e) => {
+          setSelectedSeason(s)
+          setSelectedEpisode(e)
+        }}
       />
 
       <ContentDetailsModal

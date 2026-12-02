@@ -424,6 +424,7 @@ export async function GET(request: NextRequest) {
         setTimeout(triggerPlayer, 600);
 
         var didSeekInitial = false;
+        var boundVideo = null;
         function parseResumeSeconds() {
           try {
             var hashMatch = location.hash && location.hash.match(/t=(\\d+)/);
@@ -436,6 +437,14 @@ export async function GET(request: NextRequest) {
           try {
             var vid = document.querySelector('video');
             if (!vid) return;
+            if (boundVideo !== vid) {
+              boundVideo = vid;
+              vid.addEventListener('ended', function() {
+                if (window.top) {
+                  window.top.postMessage({ type: 'REVERSA_PLAYER_ENDED' }, '*');
+                }
+              });
+            }
             if (!didSeekInitial && vid.readyState >= 1) {
               var resumeAt = parseResumeSeconds();
               if (resumeAt > 10 && (!vid.duration || resumeAt < vid.duration - 10)) {
@@ -443,7 +452,7 @@ export async function GET(request: NextRequest) {
               }
               didSeekInitial = true;
             }
-            if (vid.currentTime > 0 && window.top) {
+            if (!vid.paused && vid.currentTime > 0 && window.top) {
               window.top.postMessage({
                 type: 'REVERSA_PLAYER_TIME',
                 currentTime: vid.currentTime,

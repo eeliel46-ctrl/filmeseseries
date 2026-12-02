@@ -589,6 +589,13 @@ export function DetailsClient({ initialContent }: DetailsClientProps) {
         content={content}
         season={selectedSeason}
         episode={activeEpisode}
+        onEpisodeChange={(s, e) => {
+          if (s !== selectedSeason) {
+            setSelectedSeason(s)
+            fetchEpisodes(s)
+          }
+          setActiveEpisode(e)
+        }}
       />
 
       {/* Upcoming Episode Notice Modal Overlay */}

@@ -15,11 +15,18 @@ import {
   Zap,
   Volume2,
   Clock,
+  SkipForward,
+  ListVideo,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ContentItem } from '@/lib/types'
 import { Button } from './button'
-import { embedProviders, getProvider, getNextProvider, urlSupportsSandbox } from '@/lib/services/embed-providers'
+import {
+  embedProviders,
+  getProvider,
+  getNextProvider,
+  urlSupportsSandbox,
+} from '@/lib/services/embed-providers'
 import { SmartPlayerEngine } from '@/lib/services/smart-player-engine'
 import {
   getWatchedItemFromStorage,
@@ -33,6 +40,7 @@ interface VideoPlayerModalProps {
   content: ContentItem | null
   season?: number
   episode?: number
+  onEpisodeChange?: (season: number, episode: number) => void
 }
 
 interface AudioStreamOption {
@@ -42,6 +50,21 @@ interface AudioStreamOption {
   lang: 'pt-br' | 'en-us'
   embedUrl: string
   adFree?: boolean
+}
+
+interface PlayerSeasonItem {
+  season_number: number
+  name: string
+  episode_count: number
+}
+
+interface PlayerEpisodeItem {
+  episode_number: number
+  name: string
+  overview: string
+  still_path?: string
+  runtime?: number
+  air_date?: string
 }
 
 const LOADING_STEPS = [
@@ -57,7 +80,12 @@ export function VideoPlayerModal({
   content,
   season = 1,
   episode = 1,
+  onEpisodeChange,
 }: VideoPlayerModalProps) {
+  // Active Season & Episode inside the player (allows switching T & E without closing modal)
+  const [activeSeason, setActiveSeason] = useState<number>(season)
+  const [activeEpisode, setActiveEpisode] = useState<number>(episode)
+
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [playerUrl, setPlayerUrl] = useState<string>('')
   const [defaultProviderUrl, setDefaultProviderUrl] = useState<string>('')
@@ -65,6 +93,16 @@ export function VideoPlayerModal({
   const [showProviderMenu, setShowProviderMenu] = useState(false)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [iframeError, setIframeError] = useState(false)
+
+  // Season (T) & Episode (E) Dropdown Selector + Auto-Next States
+  const [showEpisodeMenu, setShowEpisodeMenu] = useState(false)
+  const [seasonsList, setSeasonsList] = useState<PlayerSeasonItem[]>([])
+  const [browseSeason, setBrowseSeason] = useState<number>(season)
+  const [browseEpisodes, setBrowseEpisodes] = useState<PlayerEpisodeItem[]>([])
+  const [activeSeasonEpisodes, setActiveSeasonEpisodes] = useState<PlayerEpisodeItem[]>([])
+  const [loadingBrowseEpisodes, setLoadingBrowseEpisodes] = useState(false)
+  const [autoNextEnabled, setAutoNextEnabled] = useState(true)
+  const [autoNextCancelled, setAutoNextCancelled] = useState(false)
 
   // Audio Selection States (Dublado / Legendado from API)
   const [hasApiDublado, setHasApiDublado] = useState(false)
@@ -79,7 +117,8 @@ export function VideoPlayerModal({
   const [loadingStepIndex, setLoadingStepIndex] = useState(0)
   const [loadingProgress, setLoadingProgress] = useState(25)
 
-  // Netflix Watch Progress States (Exact Minute, Season, Episode)
+  // Watch Progress & Playback Start States
+  const [hasPlaybackStarted, setHasPlaybackStarted] = useState(false)
   const [currentTimeSec, setCurrentTimeSec] = useState(0)
   const [durationSec, setDurationSec] = useState(2880)
   const [initialResumeSec, setInitialResumeSec] = useState(0)
@@ -91,6 +130,8 @@ export function VideoPlayerModal({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const hasNativeTimeRef = useRef(false)
+  const hasPlaybackStartedRef = useRef(false)
+  const autoAdvancedKeyRef = useRef<string>('')
   const latestProgressRef = useRef({
     currentTimeSec: 0,
     durationSec: 2880,
@@ -99,8 +140,23 @@ export function VideoPlayerModal({
     genres: [] as string[],
   })
 
+  // Sync activeSeason & activeEpisode when modal opens or props change
+  useEffect(() => {
+    if (isOpen) {
+      setActiveSeason(season || 1)
+      setActiveEpisode(episode || 1)
+      setBrowseSeason(season || 1)
+      setShowEpisodeMenu(false)
+      setShowProviderMenu(false)
+    }
+  }, [isOpen, content?.id, season, episode])
+
+  useEffect(() => {
+    hasPlaybackStartedRef.current = hasPlaybackStarted
+  }, [hasPlaybackStarted])
+
   const appendStartTimeToUrl = useCallback((rawUrl: string, startSec: number) => {
-    if (!rawUrl || startSec < 10) return rawUrl
+    if (!rawUrl || startSec < 15) return rawUrl
     const sec = Math.floor(startSec)
     if (rawUrl.includes('vidlink.pro')) {
       const sep = rawUrl.includes('?') ? '&' : '?'
@@ -112,7 +168,7 @@ export function VideoPlayerModal({
     return rawUrl
   }, [])
 
-  // Keep latestProgressRef synced for instant save on close/unmount
+  // Keep latestProgressRef synced for instant save on close/episode switch
   useEffect(() => {
     latestProgressRef.current = {
       currentTimeSec,
@@ -123,24 +179,29 @@ export function VideoPlayerModal({
     }
   }, [currentTimeSec, durationSec, episodeTitle, episodeStill, resolvedGenres])
 
+  // Save watch progress ONLY if playback actually started and reached >= 15s
   const saveCurrentWatchState = useCallback(() => {
     if (!content) return
+    if (!hasPlaybackStartedRef.current) return
     const snap = latestProgressRef.current
+    if (snap.currentTimeSec < 15) return
+
     const effectiveGenres =
       content.genres && content.genres.length > 0 ? content.genres : snap.genres
+
     persistWatchedProgress(
       { ...content, genres: effectiveGenres },
-      season,
-      episode,
+      activeSeason,
+      activeEpisode,
       undefined,
       {
-        currentTimeSec: Math.max(snap.currentTimeSec, 5),
+        currentTimeSec: snap.currentTimeSec,
         durationSec: snap.durationSec,
         episodeTitle: snap.episodeTitle || undefined,
         episodeStill: snap.episodeStill || undefined,
       }
     )
-  }, [content, season, episode])
+  }, [content, activeSeason, activeEpisode])
 
   const handleCloseModal = useCallback(() => {
     if (isOpen && content) {
@@ -149,19 +210,71 @@ export function VideoPlayerModal({
     onClose()
   }, [isOpen, content, saveCurrentWatchState, onClose])
 
-  // Initialize saved resume position + fetch episode metadata (title, still, runtime)
+  const mapRawEpisodes = useCallback((rawList: any[]): PlayerEpisodeItem[] => {
+    return rawList
+      .map((ep: any) => {
+        const num = Number(ep.episode_number || ep.number || 0)
+        const rawStill = ep.still_path || ep.thumbnail || ''
+        const fullStill = rawStill
+          ? rawStill.startsWith('http')
+            ? rawStill
+            : `https://image.tmdb.org/t/p/w500${rawStill}`
+          : ''
+        return {
+          episode_number: num,
+          name: ep.name || ep.title || `Episódio ${num}`,
+          overview: ep.overview || ep.description || '',
+          still_path: fullStill,
+          runtime: ep.runtime ? Number(ep.runtime) : undefined,
+          air_date: ep.air_date || '',
+        }
+      })
+      .filter((ep) => ep.episode_number > 0)
+      .sort((a, b) => a.episode_number - b.episode_number)
+  }, [])
+
+  // Switch season/episode directly inside the player
+  const handleSwitchEpisode = useCallback(
+    (targetSeason: number, targetEpisode: number) => {
+      if (targetSeason === activeSeason && targetEpisode === activeEpisode) {
+        setShowEpisodeMenu(false)
+        return
+      }
+      saveCurrentWatchState()
+      setShowEpisodeMenu(false)
+      setAutoNextCancelled(false)
+      setHasPlaybackStarted(false)
+      hasPlaybackStartedRef.current = false
+      setShowResumeBanner(false)
+      setActiveSeason(targetSeason)
+      setActiveEpisode(targetEpisode)
+      setBrowseSeason(targetSeason)
+      onEpisodeChange?.(targetSeason, targetEpisode)
+    },
+    [activeSeason, activeEpisode, saveCurrentWatchState, onEpisodeChange]
+  )
+
+  // Initialize saved resume position ONLY if a real saved watch point exists for this exact item/episode
   useEffect(() => {
     if (!isOpen || !content) return
-    let active = true
     hasNativeTimeRef.current = false
+    hasPlaybackStartedRef.current = false
+    setHasPlaybackStarted(false)
+    setShowResumeBanner(false)
+    setAutoNextCancelled(false)
+    autoAdvancedKeyRef.current = ''
 
     const isMovieItem = content.type === 'movie'
     const saved = getWatchedItemFromStorage(content.id)
     const isSameEpisode =
-      isMovieItem || (saved?.season === season && saved?.episode === episode)
+      isMovieItem ||
+      (saved?.season === activeSeason && saved?.episode === activeEpisode)
 
     const resumeAt =
-      isSameEpisode && saved && saved.currentTimeSec > 5 && saved.progressPercent < 96
+      isSameEpisode &&
+      saved &&
+      saved.currentTimeSec >= 15 &&
+      saved.progressPercent < 95
         ? saved.currentTimeSec
         : 0
 
@@ -172,7 +285,7 @@ export function VideoPlayerModal({
         ? content.runtime && content.runtime > 20
           ? content.runtime * 60
           : 6480
-        : 2880
+        : 2640
 
     const initEpTitle = !isMovieItem && isSameEpisode ? saved?.episodeTitle || '' : ''
     const initEpStill = !isMovieItem && isSameEpisode ? saved?.episodeStill || '' : ''
@@ -194,81 +307,206 @@ export function VideoPlayerModal({
       episodeStill: initEpStill,
       genres: initGenres,
     }
+  }, [isOpen, content?.id, activeSeason, activeEpisode])
 
-    if (resumeAt >= 15) {
-      setShowResumeBanner(true)
-      const hideTimer = setTimeout(() => {
-        if (active) setShowResumeBanner(false)
-      }, 7500)
-      return () => {
-        active = false
-        clearTimeout(hideTimer)
-      }
-    } else {
-      setShowResumeBanner(false)
+  // Show "Último ponto assistido" banner ONLY AFTER player has loaded AND playback started, AND ONLY IF a real saved point exists
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isSmartLoading ||
+      showAudioSelectorScreen ||
+      !hasPlaybackStarted ||
+      initialResumeSec < 15
+    ) {
+      return
     }
+    setShowResumeBanner(true)
+    const timer = setTimeout(() => {
+      setShowResumeBanner(false)
+    }, 8000)
+    return () => clearTimeout(timer)
+  }, [isOpen, isSmartLoading, showAudioSelectorScreen, hasPlaybackStarted, initialResumeSec])
+
+  // Fetch all Seasons (T) + Genres once when opening a Series
+  useEffect(() => {
+    if (!isOpen || !content || content.type === 'movie') {
+      setSeasonsList([])
+      setActiveSeasonEpisodes([])
+      setBrowseEpisodes([])
+      return
+    }
+
+    let active = true
+    const tmdbId = content.tmdbId || content.id
+
+    fetch(`/api/content/tv?tmdbId=${tmdbId}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((showData) => {
+        if (!active || !showData) return
+
+        if (Array.isArray(showData.seasons)) {
+          const validSeasons: PlayerSeasonItem[] = showData.seasons
+            .filter((s: any) => Number(s.season_number) > 0)
+            .map((s: any) => ({
+              season_number: Number(s.season_number),
+              name: s.name || `Temporada ${s.season_number}`,
+              episode_count: Number(s.episode_count || 0),
+            }))
+          setSeasonsList(validSeasons)
+        } else if (typeof showData.seasons === 'number' && showData.seasons > 0) {
+          const generated: PlayerSeasonItem[] = []
+          for (let i = 1; i <= showData.seasons; i++) {
+            generated.push({
+              season_number: i,
+              name: `Temporada ${i}`,
+              episode_count: 0,
+            })
+          }
+          setSeasonsList(generated)
+        }
+
+        if (
+          (!content.genres || content.genres.length === 0) &&
+          Array.isArray(showData.genres) &&
+          showData.genres.length > 0
+        ) {
+          const names = showData.genres
+            .map((g: any) => (typeof g === 'string' ? g : g?.name))
+            .filter(Boolean)
+          if (names.length > 0) setResolvedGenres(names)
+        }
+      })
+      .catch(() => {})
 
     return () => {
       active = false
     }
-  }, [isOpen, content?.id, season, episode])
+  }, [isOpen, content?.id])
 
-  // Fetch exact TMDB episode title, still frame, runtime, and genres for Series
+  // Fetch episodes for activeSeason (metadata + auto-next episode target)
   useEffect(() => {
     if (!isOpen || !content || content.type === 'movie') return
     let active = true
     const tmdbId = content.tmdbId || content.id
 
-    fetch(`/api/content/tv?tmdbId=${tmdbId}&season=${season}`)
+    fetch(`/api/content/tv?tmdbId=${tmdbId}&season=${activeSeason}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data) return
-        const epList = Array.isArray(data.episodes)
+        const rawList = Array.isArray(data.episodes)
           ? data.episodes
           : Array.isArray(data)
           ? data
           : []
-        const found = epList.find(
-          (ep: any) => Number(ep.episode_number || ep.number) === Number(episode)
-        )
+        const mapped = mapRawEpisodes(rawList)
+        setActiveSeasonEpisodes(mapped)
+        if (browseSeason === activeSeason) {
+          setBrowseEpisodes(mapped)
+        }
+
+        const found = mapped.find((ep) => ep.episode_number === Number(activeEpisode))
         if (found) {
-          const epName = found.name || found.title || `Episódio ${episode}`
-          const rawStill = found.still_path || found.thumbnail || ''
-          const fullStill = rawStill
-            ? rawStill.startsWith('http')
-              ? rawStill
-              : `https://image.tmdb.org/t/p/w780${rawStill}`
-            : ''
-          setEpisodeTitle(epName)
-          if (fullStill) setEpisodeStill(fullStill)
-          if (!hasNativeTimeRef.current && found.runtime && Number(found.runtime) > 5) {
-            setDurationSec(Number(found.runtime) * 60)
+          setEpisodeTitle(found.name)
+          if (found.still_path) setEpisodeStill(found.still_path)
+          if (!hasNativeTimeRef.current && found.runtime && found.runtime > 5) {
+            setDurationSec(found.runtime * 60)
           }
         }
       })
       .catch(() => {})
 
-    if (!content.genres || content.genres.length === 0) {
-      fetch(`/api/content/tv?tmdbId=${tmdbId}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((showData) => {
-          if (!active || !showData) return
-          if (Array.isArray(showData.genres) && showData.genres.length > 0) {
-            const names = showData.genres
-              .map((g: any) => (typeof g === 'string' ? g : g?.name))
-              .filter(Boolean)
-            if (names.length > 0) setResolvedGenres(names)
-          }
-        })
-        .catch(() => {})
-    }
-
     return () => {
       active = false
     }
-  }, [isOpen, content?.id, season, episode])
+  }, [isOpen, content?.id, activeSeason, activeEpisode, mapRawEpisodes])
 
-  // Listen for native postMessage time updates from iframe players (VidLink, Proxy, HTML5 players)
+  // Fetch episodes when user selects another season (T) in the dropdown
+  const handleBrowseSeasonChange = useCallback(
+    (newSeason: number) => {
+      setBrowseSeason(newSeason)
+      if (!content) return
+      if (newSeason === activeSeason && activeSeasonEpisodes.length > 0) {
+        setBrowseEpisodes(activeSeasonEpisodes)
+        return
+      }
+      setLoadingBrowseEpisodes(true)
+      const tmdbId = content.tmdbId || content.id
+      fetch(`/api/content/tv?tmdbId=${tmdbId}&season=${newSeason}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const rawList = Array.isArray(data?.episodes)
+            ? data.episodes
+            : Array.isArray(data)
+            ? data
+            : []
+          setBrowseEpisodes(mapRawEpisodes(rawList))
+        })
+        .catch(() => setBrowseEpisodes([]))
+        .finally(() => setLoadingBrowseEpisodes(false))
+    },
+    [content, activeSeason, activeSeasonEpisodes, mapRawEpisodes]
+  )
+
+  // Compute Next Episode target (within current season or Episode 1 of next season)
+  const nextEpisodeTarget = useMemo(() => {
+    if (!content || content.type === 'movie') return null
+
+    const nextInSeason = activeSeasonEpisodes.find(
+      (ep) => ep.episode_number > activeEpisode
+    )
+    if (nextInSeason) {
+      return {
+        season: activeSeason,
+        episode: nextInSeason.episode_number,
+        title: nextInSeason.name,
+        still: nextInSeason.still_path || '',
+      }
+    }
+
+    const sortedSeasons = [...seasonsList].sort(
+      (a, b) => a.season_number - b.season_number
+    )
+    const nextSeasonObj = sortedSeasons.find((s) => s.season_number > activeSeason)
+    if (nextSeasonObj) {
+      return {
+        season: nextSeasonObj.season_number,
+        episode: 1,
+        title: `${nextSeasonObj.name} • Episódio 1`,
+        still: '',
+      }
+    }
+
+    return null
+  }, [content, activeSeason, activeEpisode, activeSeasonEpisodes, seasonsList])
+
+  // Detect user clicking Play inside cross-origin iframe (via focus transfer to iframe)
+  useEffect(() => {
+    if (
+      !isOpen ||
+      isSmartLoading ||
+      showAudioSelectorScreen ||
+      iframeError ||
+      hasPlaybackStarted
+    ) {
+      return
+    }
+
+    const checkIframeFocus = () => {
+      if (iframeRef.current && document.activeElement === iframeRef.current) {
+        setHasPlaybackStarted(true)
+      }
+    }
+
+    window.addEventListener('blur', checkIframeFocus)
+    const poll = setInterval(checkIframeFocus, 400)
+
+    return () => {
+      window.removeEventListener('blur', checkIframeFocus)
+      clearInterval(poll)
+    }
+  }, [isOpen, isSmartLoading, showAudioSelectorScreen, iframeError, hasPlaybackStarted])
+
+  // Listen for native postMessage time & ended updates from iframe players
   useEffect(() => {
     if (!isOpen || !content) return
 
@@ -280,6 +518,21 @@ export function VideoPlayerModal({
           payload = JSON.parse(payload)
         }
         if (!payload || typeof payload !== 'object') return
+
+        // Instant Auto-Next on native video ended event
+        const isEndedEvent =
+          payload.type === 'REVERSA_PLAYER_ENDED' ||
+          payload.event === 'ended' ||
+          payload?.data?.event === 'ended'
+
+        if (isEndedEvent && autoNextEnabled && nextEpisodeTarget) {
+          const key = `${activeSeason}:${activeEpisode}->${nextEpisodeTarget.season}:${nextEpisodeTarget.episode}`
+          if (autoAdvancedKeyRef.current !== key) {
+            autoAdvancedKeyRef.current = key
+            handleSwitchEpisode(nextEpisodeTarget.season, nextEpisodeTarget.episode)
+          }
+          return
+        }
 
         let msgTime: number | undefined
         let msgDuration: number | undefined
@@ -301,6 +554,9 @@ export function VideoPlayerModal({
 
         if (typeof msgTime === 'number' && Number.isFinite(msgTime) && msgTime > 1) {
           hasNativeTimeRef.current = true
+          if (!hasPlaybackStartedRef.current) {
+            setHasPlaybackStarted(true)
+          }
           setCurrentTimeSec(Math.floor(msgTime))
           if (
             typeof msgDuration === 'number' &&
@@ -315,23 +571,34 @@ export function VideoPlayerModal({
 
     window.addEventListener('message', handlePlayerMessage)
     return () => window.removeEventListener('message', handlePlayerMessage)
-  }, [isOpen, content?.id])
+  }, [
+    isOpen,
+    content?.id,
+    autoNextEnabled,
+    nextEpisodeTarget,
+    activeSeason,
+    activeEpisode,
+    handleSwitchEpisode,
+  ])
 
-  // Real-time stopwatch fallback + periodic auto-save to Continue Watching
+  // Real-time playback timer (ONLY runs AFTER playback has actually started!) + periodic auto-save
   useEffect(() => {
-    if (!isOpen || !content || isSmartLoading || showAudioSelectorScreen || iframeError) {
+    if (
+      !isOpen ||
+      !content ||
+      isSmartLoading ||
+      showAudioSelectorScreen ||
+      iframeError ||
+      !hasPlaybackStarted
+    ) {
       return
     }
-
-    // Immediate save when playback starts so any watched movie/series appears right away
-    saveCurrentWatchState()
 
     let ticks = 0
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && !hasNativeTimeRef.current) {
         setCurrentTimeSec((prev) => {
-          const maxSec = Math.max(60, latestProgressRef.current.durationSec - 5)
-          const next = Math.min(maxSec, prev + 1)
+          const next = Math.min(latestProgressRef.current.durationSec, prev + 1)
           latestProgressRef.current.currentTimeSec = next
           return next
         })
@@ -355,15 +622,67 @@ export function VideoPlayerModal({
   }, [
     isOpen,
     content?.id,
-    season,
-    episode,
+    activeSeason,
+    activeEpisode,
     isSmartLoading,
     showAudioSelectorScreen,
     iframeError,
+    hasPlaybackStarted,
     saveCurrentWatchState,
   ])
 
-  // Intelligent Anti-Popup Shield: Blocks any popup attempts or tab escapes
+  // Trigger Auto-Next Episode when playback reaches the end of the episode
+  const remainingEpisodeSec = Math.max(0, durationSec - currentTimeSec)
+  const showAutoNextOverlay =
+    !content ||
+    content.type === 'movie' ||
+    !autoNextEnabled ||
+    autoNextCancelled ||
+    !hasPlaybackStarted ||
+    isSmartLoading ||
+    !nextEpisodeTarget ||
+    durationSec < 300
+      ? false
+      : remainingEpisodeSec <= 15 && remainingEpisodeSec > 0
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      !content ||
+      content.type === 'movie' ||
+      !autoNextEnabled ||
+      autoNextCancelled ||
+      !hasPlaybackStarted ||
+      isSmartLoading ||
+      !nextEpisodeTarget ||
+      durationSec < 300
+    ) {
+      return
+    }
+
+    if (currentTimeSec >= durationSec) {
+      const key = `${activeSeason}:${activeEpisode}->${nextEpisodeTarget.season}:${nextEpisodeTarget.episode}`
+      if (autoAdvancedKeyRef.current !== key) {
+        autoAdvancedKeyRef.current = key
+        handleSwitchEpisode(nextEpisodeTarget.season, nextEpisodeTarget.episode)
+      }
+    }
+  }, [
+    isOpen,
+    content,
+    autoNextEnabled,
+    autoNextCancelled,
+    hasPlaybackStarted,
+    isSmartLoading,
+    nextEpisodeTarget,
+    currentTimeSec,
+    durationSec,
+    activeSeason,
+    activeEpisode,
+    handleSwitchEpisode,
+  ])
+
+  // Anti-Popup Shield (blocks window.open without stealing focus from video iframe)
   useEffect(() => {
     if (isOpen) {
       const originalOpen = window.open
@@ -378,18 +697,8 @@ export function VideoPlayerModal({
         } as any
       }
 
-      const handleWindowBlur = () => {
-        window.focus()
-      }
-
-      const handleBeforeUnload = () => {}
-      window.addEventListener('blur', handleWindowBlur)
-      window.addEventListener('beforeunload', handleBeforeUnload)
-
       return () => {
         window.open = originalOpen
-        window.removeEventListener('blur', handleWindowBlur)
-        window.removeEventListener('beforeunload', handleBeforeUnload)
       }
     }
   }, [isOpen])
@@ -400,13 +709,21 @@ export function VideoPlayerModal({
       if (!isOpen) return
 
       if (e.key === 'Escape') {
+        if (showEpisodeMenu) {
+          setShowEpisodeMenu(false)
+          return
+        }
         if (showProviderMenu) {
           setShowProviderMenu(false)
           return
         }
         handleCloseModal()
       } else if (e.key === 'f' || e.key === 'F') {
-        if (document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        if (
+          document.activeElement?.tagName !== 'INPUT' &&
+          document.activeElement?.tagName !== 'TEXTAREA' &&
+          document.activeElement?.tagName !== 'SELECT'
+        ) {
           toggleFullscreen()
         }
       }
@@ -421,7 +738,7 @@ export function VideoPlayerModal({
       document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = 'unset'
     }
-  }, [isOpen, handleCloseModal, showProviderMenu])
+  }, [isOpen, handleCloseModal, showProviderMenu, showEpisodeMenu])
 
   // Smart Stream Resolution & Audio Options Discovery from API
   useEffect(() => {
@@ -450,22 +767,21 @@ export function VideoPlayerModal({
         const result = await SmartPlayerEngine.resolveBestStream(
           content,
           selectedProviderId,
-          season,
-          episode
+          activeSeason,
+          activeEpisode
         )
 
         if (!isMounted) return
 
         setDefaultProviderUrl(result.url)
 
-        // Query API for available Dublado / Legendado options
         const isMovie = content.type === 'movie'
         const params = new URLSearchParams({
           tmdbId: String(result.tmdbId || content.id),
           imdbId: String(result.imdbId || content.imdbId || ''),
           type: isMovie ? 'movie' : 'tv',
-          season: String(season),
-          episode: String(episode),
+          season: String(activeSeason),
+          episode: String(activeEpisode),
         })
 
         let apiHasDublado = false
@@ -477,8 +793,12 @@ export function VideoPlayerModal({
           if (optRes.ok) {
             const optData = await optRes.json()
             apiHasDublado = !!optData.hasDublado
-            apiDubOptions = Array.isArray(optData.dubladoOptions) ? optData.dubladoOptions : []
-            apiLegOptions = Array.isArray(optData.legendadoOptions) ? optData.legendadoOptions : []
+            apiDubOptions = Array.isArray(optData.dubladoOptions)
+              ? optData.dubladoOptions
+              : []
+            apiLegOptions = Array.isArray(optData.legendadoOptions)
+              ? optData.legendadoOptions
+              : []
           }
         } catch (optErr) {
           console.warn('[SmartPlayer] Audio options check warning:', optErr)
@@ -488,7 +808,6 @@ export function VideoPlayerModal({
 
         const provider = getProvider(selectedProviderId) || embedProviders[0]
 
-        // Build Legendado options list ensuring the current provider's own stream is always included
         const mergedLegendado: AudioStreamOption[] = [
           ...apiLegOptions,
           {
@@ -510,9 +829,12 @@ export function VideoPlayerModal({
           latestProgressRef.current.currentTimeSec
         )
 
-        // If the current provider does NOT have a native audio selector and is NOT autoPlayDublado
-        // AND Dublado is available in the API, show the "Selecione um Áudio (DUBLADO | LEGENDADO)" screen!
-        if (!provider.hasNativeAudioSelector && !provider.autoPlayDublado && apiHasDublado && apiDubOptions.length > 0) {
+        if (
+          !provider.hasNativeAudioSelector &&
+          !provider.autoPlayDublado &&
+          apiHasDublado &&
+          apiDubOptions.length > 0
+        ) {
           setActiveAudioTab('pt-br')
           setSelectedAudioLang('pt-br')
           setShowAudioSelectorScreen(true)
@@ -531,11 +853,6 @@ export function VideoPlayerModal({
           setTimeout(() => {
             if (isMounted) {
               setIsSmartLoading(false)
-              if (provider.hasNativeAudioSelector || !apiHasDublado) {
-                setTimeout(() => {
-                  iframeRef.current?.focus()
-                }, 100)
-              }
             }
           }, 200)
         }, 750)
@@ -555,33 +872,43 @@ export function VideoPlayerModal({
       clearTimeout(step1)
       clearTimeout(step2)
     }
-  }, [content, isOpen, season, episode, selectedProviderId, loadAttempt])
+  }, [
+    content,
+    isOpen,
+    activeSeason,
+    activeEpisode,
+    selectedProviderId,
+    loadAttempt,
+    appendStartTimeToUrl,
+  ])
 
-  // Order Dublado options slightly differently per provider so each server highlights its best match first
+  // Order Dublado options per provider
   const orderedDubladoOptions = useMemo(() => {
     if (dubladoOptions.length <= 1) return dubladoOptions
     const copy = [...dubladoOptions]
     if (selectedProviderId === 'playerflix') {
-      // Prioritize WatchPlay / PlayerFlix first
-      copy.sort((a, b) => (a.id.includes('watchplay') ? -1 : b.id.includes('watchplay') ? 1 : 0))
+      copy.sort((a, b) =>
+        a.id.includes('watchplay') ? -1 : b.id.includes('watchplay') ? 1 : 0
+      )
     } else if (selectedProviderId === '2embed' || selectedProviderId === 'vidlink') {
-      // Prioritize VIP Player / WatchPlay
-      copy.sort((a, b) => (a.id.includes('embedplayer') ? -1 : b.id.includes('embedplayer') ? 1 : 0))
+      copy.sort((a, b) =>
+        a.id.includes('embedplayer') ? -1 : b.id.includes('embedplayer') ? 1 : 0
+      )
     } else if (selectedProviderId === 'vidsrc') {
-      // Prioritize ABYS / WatchPlay
-      copy.sort((a, b) => (a.id.includes('embedplay') ? -1 : b.id.includes('embedplay') ? 1 : 0))
+      copy.sort((a, b) =>
+        a.id.includes('embedplay') ? -1 : b.id.includes('embedplay') ? 1 : 0
+      )
     }
     return copy
   }, [dubladoOptions, selectedProviderId])
 
   const handleSelectAudioOption = (option: AudioStreamOption) => {
     setSelectedAudioLang(option.lang)
-    setPlayerUrl(appendStartTimeToUrl(option.embedUrl, latestProgressRef.current.currentTimeSec))
+    setPlayerUrl(
+      appendStartTimeToUrl(option.embedUrl, latestProgressRef.current.currentTimeSec)
+    )
     setShowAudioSelectorScreen(false)
     setIframeError(false)
-    setTimeout(() => {
-      iframeRef.current?.focus()
-    }, 100)
   }
 
   // Fullscreen Handler
@@ -606,14 +933,14 @@ export function VideoPlayerModal({
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
   }, [])
 
-  // Switch to another server
   const handleSwitchServer = (providerId: string) => {
     setSelectedProviderId(providerId)
     setShowProviderMenu(false)
+    setHasPlaybackStarted(false)
+    hasPlaybackStartedRef.current = false
     setLoadAttempt((prev) => prev + 1)
   }
 
-  // Next server on error
   const handleNextServer = () => {
     const next = getNextProvider(selectedProviderId)
     if (next) {
@@ -621,8 +948,9 @@ export function VideoPlayerModal({
     }
   }
 
-  // Retry current server
   const handleRetry = () => {
+    setHasPlaybackStarted(false)
+    hasPlaybackStartedRef.current = false
     setLoadAttempt((prev) => prev + 1)
   }
 
@@ -660,10 +988,10 @@ export function VideoPlayerModal({
           }`}
         >
           {/* Top Controls Bar */}
-          <div className="absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/90 via-black/50 to-transparent p-4 transition-all duration-300">
+          <div className="absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/60 to-transparent p-4 transition-all duration-300">
             <div className="flex items-center justify-between gap-4">
-              {/* Title & Metadata */}
-              <div className="flex items-center space-x-3 min-w-0">
+              {/* Title, Season/Episode (T & E) Dropdown & Metadata */}
+              <div className="flex items-center space-x-3 min-w-0 relative">
                 <div className="w-9 h-9 rounded-lg bg-netflix-red flex items-center justify-center font-black text-white shrink-0 shadow-lg shadow-netflix-red/30">
                   <Play className="w-4 h-4 fill-current" />
                 </div>
@@ -671,39 +999,226 @@ export function VideoPlayerModal({
                   <h2 className="text-white text-base md:text-lg font-black tracking-tight truncate">
                     {content.title}
                   </h2>
-                  <div className="flex items-center space-x-2 text-xs font-semibold flex-wrap">
+
+                  <div className="flex items-center gap-2 text-xs font-semibold flex-wrap mt-0.5">
+                    {/* Dropdown Trigger of T & E for Series */}
                     {!isMovie && (
-                      <span className="text-netflix-red font-black">
-                        T{season}:E{episode}
-                        {episodeTitle ? ` — ${episodeTitle}` : ''}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProviderMenu(false)
+                          if (!showEpisodeMenu) {
+                            handleBrowseSeasonChange(activeSeason)
+                          }
+                          setShowEpisodeMenu((prev) => !prev)
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-all shadow-md"
+                        title="Navegar entre Temporadas (T) e Episódios (E)"
+                      >
+                        <ListVideo className="w-3.5 h-3.5 text-netflix-red shrink-0" />
+                        <span className="text-netflix-red font-black">
+                          T{activeSeason}:E{activeEpisode}
+                        </span>
+                        {episodeTitle && (
+                          <span className="text-white/90 font-bold max-w-[140px] sm:max-w-[220px] truncate">
+                            — {episodeTitle}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-white/80 transition-transform duration-200 shrink-0 ${
+                            showEpisodeMenu ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+
+                    {/* Quick Next Episode Button */}
+                    {!isMovie && nextEpisodeTarget && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSwitchEpisode(
+                            nextEpisodeTarget.season,
+                            nextEpisodeTarget.episode
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-netflix-red/20 hover:bg-netflix-red/40 border border-netflix-red/40 text-red-200 hover:text-white text-[11px] font-black transition-all"
+                        title={`Próximo Episódio: T${nextEpisodeTarget.season}:E${nextEpisodeTarget.episode} — ${nextEpisodeTarget.title}`}
+                      >
+                        <SkipForward className="w-3 h-3 text-netflix-red fill-current" />
+                        <span>
+                          Próx: T{nextEpisodeTarget.season}:E{nextEpisodeTarget.episode}
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Timer Badge: Only shows live clock once playback has actually started */}
+                    {hasPlaybackStarted ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[11px] text-white/90">
+                        <Clock className="w-3 h-3 text-netflix-red" />
+                        {formatWatchTime(currentTimeSec)} / {formatWatchTime(durationSec)}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[11px] text-white/70">
+                        <Clock className="w-3 h-3 text-white/50" />
+                        {Math.max(1, Math.round(durationSec / 60))} min
                       </span>
                     )}
-                    {!isMovie && <span className="text-white/40">•</span>}
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 border border-white/10 font-mono text-[11px] text-white/90">
-                      <Clock className="w-3 h-3 text-netflix-red" />
-                      {formatWatchTime(currentTimeSec)} / {formatWatchTime(durationSec)}
-                    </span>
-                    <span className="text-white/40 hidden sm:inline">•</span>
-                    <span className="text-emerald-400 hidden sm:flex items-center gap-1">
+
+                    <span className="text-white/40 hidden md:inline">•</span>
+                    <span className="text-emerald-400 hidden md:flex items-center gap-1">
                       <Zap className="w-3.5 h-3.5 fill-current" />
                       {hasApiDublado ? 'Dublado Disponível' : 'Autoplay Ativo'}
                     </span>
-                    <span className="text-white/40 hidden md:inline">•</span>
-                    <span className="text-white/60 items-center gap-1 hidden md:inline-flex">
+                    <span className="text-white/40 hidden lg:inline">•</span>
+                    <span className="text-white/60 items-center gap-1 hidden lg:inline-flex">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                       Anti-Popup
                     </span>
-                    <span className="text-white/40 hidden lg:inline">•</span>
-                    <span className="text-yellow-400 font-bold hidden lg:inline">
+                    <span className="text-white/40 hidden xl:inline">•</span>
+                    <span className="text-yellow-400 font-bold hidden xl:inline">
                       {currentProvider.quality}
                     </span>
                   </div>
                 </div>
+
+                {/* Season (T) & Episode (E) Dropdown Panel */}
+                <AnimatePresence>
+                  {!isMovie && showEpisodeMenu && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -10, scale: 0.96 }}
+                      className="absolute left-0 top-full mt-3 w-[92vw] sm:w-[440px] max-h-[72vh] bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-2xl overflow-hidden z-50 flex flex-col"
+                    >
+                      {/* Season (T) Dropdown + Auto-Play Toggle */}
+                      <div className="p-3.5 border-b border-white/10 bg-zinc-900/70 flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400 shrink-0">
+                            Temporada:
+                          </span>
+                          <select
+                            value={browseSeason}
+                            onChange={(e) =>
+                              handleBrowseSeasonChange(Number(e.target.value))
+                            }
+                            className="flex-1 min-w-0 bg-zinc-950 border border-white/15 rounded-xl px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-netflix-red cursor-pointer"
+                          >
+                            {(seasonsList.length > 0
+                              ? seasonsList
+                              : [
+                                  {
+                                    season_number: activeSeason,
+                                    name: `Temporada ${activeSeason}`,
+                                    episode_count: browseEpisodes.length,
+                                  },
+                                ]
+                            ).map((s) => (
+                              <option key={s.season_number} value={s.season_number}>
+                                T{s.season_number} — {s.name}
+                                {s.episode_count > 0 ? ` (${s.episode_count} eps)` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setAutoNextEnabled((prev) => !prev)}
+                          className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all shrink-0 ${
+                            autoNextEnabled
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                              : 'bg-zinc-900 text-zinc-400 border-white/10'
+                          }`}
+                          title="Iniciar próximo episódio automaticamente ao terminar"
+                        >
+                          Auto-Próx: {autoNextEnabled ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+
+                      {/* Episodes (E) Scrollable List */}
+                      <div className="flex-1 overflow-y-auto p-2 space-y-1.5 max-h-[56vh]">
+                        {loadingBrowseEpisodes ? (
+                          <div className="py-10 flex flex-col items-center justify-center gap-2 text-zinc-400">
+                            <div className="w-6 h-6 rounded-full border-2 border-netflix-red border-t-transparent animate-spin" />
+                            <span className="text-xs font-semibold">
+                              Carregando episódios de T{browseSeason}...
+                            </span>
+                          </div>
+                        ) : browseEpisodes.length > 0 ? (
+                          browseEpisodes.map((ep) => {
+                            const isCurrent =
+                              browseSeason === activeSeason &&
+                              ep.episode_number === activeEpisode
+                            const thumb = ep.still_path || backdropImg
+                            return (
+                              <button
+                                key={ep.episode_number}
+                                type="button"
+                                onClick={() =>
+                                  handleSwitchEpisode(browseSeason, ep.episode_number)
+                                }
+                                className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-all border ${
+                                  isCurrent
+                                    ? 'bg-netflix-red/20 border-netflix-red/60 text-white'
+                                    : 'bg-white/[0.02] hover:bg-white/[0.08] border-transparent text-zinc-200'
+                                }`}
+                              >
+                                <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-zinc-900 shrink-0 border border-white/10">
+                                  {thumb && (
+                                    <img
+                                      src={thumb}
+                                      alt={ep.name}
+                                      loading="lazy"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  )}
+                                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                    <Play className="w-4 h-4 text-white fill-current opacity-90" />
+                                  </div>
+                                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/85 text-[9px] font-black text-white">
+                                    E{ep.episode_number}
+                                  </span>
+                                </div>
+
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-bold truncate text-white">
+                                      E{ep.episode_number}. {ep.name}
+                                    </span>
+                                    {isCurrent ? (
+                                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-netflix-red text-white shrink-0">
+                                        Atual
+                                      </span>
+                                    ) : ep.runtime ? (
+                                      <span className="text-[10px] font-semibold text-zinc-400 shrink-0">
+                                        {ep.runtime}m
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {ep.overview && (
+                                    <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5 leading-snug">
+                                      {ep.overview}
+                                    </p>
+                                  )}
+                                </div>
+                              </button>
+                            )
+                          })
+                        ) : (
+                          <div className="py-8 text-center text-xs text-zinc-400 font-semibold">
+                            Nenhum episódio encontrado para esta temporada.
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Action Buttons */}
               <div className="flex items-center space-x-2 shrink-0">
-                {/* Audio Selector Button for Non-EmbedPlay Servers when Dublado is available in API */}
+                {/* Audio Selector Button */}
                 {!currentProvider.hasNativeAudioSelector && hasApiDublado && (
                   <button
                     onClick={() => setShowAudioSelectorScreen((prev) => !prev)}
@@ -715,14 +1230,19 @@ export function VideoPlayerModal({
                     title="Selecionar Áudio (Dublado / Legendado)"
                   >
                     <Volume2 className="w-3.5 h-3.5 text-blue-300" />
-                    <span>{selectedAudioLang === 'pt-br' ? 'DUBLADO' : 'LEGENDADO'}</span>
+                    <span className="hidden sm:inline">
+                      {selectedAudioLang === 'pt-br' ? 'DUBLADO' : 'LEGENDADO'}
+                    </span>
                   </button>
                 )}
 
                 {/* Server Selector Dropdown */}
                 <div className="relative">
                   <button
-                    onClick={() => setShowProviderMenu(!showProviderMenu)}
+                    onClick={() => {
+                      setShowEpisodeMenu(false)
+                      setShowProviderMenu(!showProviderMenu)
+                    }}
                     className="flex items-center space-x-2 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/15 rounded-full px-4 py-2 text-xs font-black uppercase tracking-wider transition-all shadow-xl hover:scale-105 active:scale-95"
                   >
                     <span>{currentProvider.icon}</span>
@@ -761,7 +1281,9 @@ export function VideoPlayerModal({
                                 <span className="text-lg shrink-0">{provider.icon}</span>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center justify-between">
-                                    <span className="font-bold text-xs truncate">{provider.name}</span>
+                                    <span className="font-bold text-xs truncate">
+                                      {provider.name}
+                                    </span>
                                     <span className="text-[9px] font-black uppercase text-yellow-400 bg-yellow-400/10 px-1.5 py-0.5 rounded">
                                       {provider.quality}
                                     </span>
@@ -770,7 +1292,9 @@ export function VideoPlayerModal({
                                     {provider.tags.join(' • ')}
                                   </div>
                                 </div>
-                                {isSelected && <Check className="w-4 h-4 text-netflix-red shrink-0" />}
+                                {isSelected && (
+                                  <Check className="w-4 h-4 text-netflix-red shrink-0" />
+                                )}
                               </button>
                             )
                           })}
@@ -799,7 +1323,11 @@ export function VideoPlayerModal({
                   className="text-white hover:bg-white/15 rounded-full w-9 h-9 p-0"
                   title={isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
                 >
-                  {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+                  {isFullscreen ? (
+                    <Minimize className="w-4 h-4" />
+                  ) : (
+                    <Maximize className="w-4 h-4" />
+                  )}
                 </Button>
 
                 {/* Close Button */}
@@ -815,26 +1343,38 @@ export function VideoPlayerModal({
               </div>
             </div>
 
-            {/* Netflix Resume Toast Pill */}
+            {/* "Último ponto assistido" Pill — ONLY shown AFTER player loaded & playback started AND ONLY IF real saved point exists */}
             <AnimatePresence>
-              {!isSmartLoading && showResumeBanner && initialResumeSec >= 15 && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-zinc-900/90 border border-netflix-red/40 backdrop-blur-md text-xs font-semibold text-white shadow-xl"
-                >
-                  <Clock className="w-3.5 h-3.5 text-netflix-red" />
-                  <span>
-                    {!isMovie
-                      ? `Continuando T${season}:E${episode} de onde parou: `
-                      : 'Continuando de onde parou: '}
-                    <strong className="font-mono text-red-400">
-                      {formatWatchTime(initialResumeSec)}
-                    </strong>
-                  </span>
-                </motion.div>
-              )}
+              {!isSmartLoading &&
+                !showAudioSelectorScreen &&
+                hasPlaybackStarted &&
+                showResumeBanner &&
+                initialResumeSec >= 15 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    className="mt-3 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-zinc-950/95 border border-netflix-red/40 backdrop-blur-md text-xs font-semibold text-white shadow-xl"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-netflix-red shrink-0" />
+                    <span>
+                      {!isMovie
+                        ? `Último ponto assistido (T${activeSeason}:E${activeEpisode}): `
+                        : 'Último ponto assistido: '}
+                      <strong className="font-mono text-red-400">
+                        {formatWatchTime(initialResumeSec)}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowResumeBanner(false)}
+                      className="text-zinc-400 hover:text-white transition-colors ml-1"
+                      aria-label="Fechar aviso"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </motion.div>
+                )}
             </AnimatePresence>
           </div>
 
@@ -871,7 +1411,8 @@ export function VideoPlayerModal({
                     </h3>
                     {!isMovie && (
                       <p className="text-xs text-netflix-red font-bold uppercase tracking-widest mb-4">
-                        Temporada {season} • Episódio {episode}
+                        Temporada {activeSeason} • Episódio {activeEpisode}
+                        {episodeTitle ? ` — ${episodeTitle}` : ''}
                       </p>
                     )}
 
@@ -896,7 +1437,8 @@ export function VideoPlayerModal({
 
                     <div className="flex items-center justify-between w-full text-[11px] font-bold text-white/40 px-1">
                       <span>
-                        Servidor: <strong className="text-white/80">{currentProvider.name}</strong>
+                        Servidor:{' '}
+                        <strong className="text-white/80">{currentProvider.name}</strong>
                       </span>
                       <span className="text-emerald-400 font-mono">Autoplay • Full HD</span>
                     </div>
@@ -905,7 +1447,7 @@ export function VideoPlayerModal({
               )}
             </AnimatePresence>
 
-            {/* "Selecione um Áudio (DUBLADO | LEGENDADO)" Screen for all other players when available in API */}
+            {/* "Selecione um Áudio (DUBLADO | LEGENDADO)" Screen */}
             <AnimatePresence>
               {!isSmartLoading && showAudioSelectorScreen && hasApiDublado && (
                 <motion.div
@@ -914,7 +1456,6 @@ export function VideoPlayerModal({
                   exit={{ opacity: 0 }}
                   className="absolute inset-0 z-25 flex items-center justify-start md:pl-24 px-6 bg-zinc-950/90 overflow-hidden"
                 >
-                  {/* Movie / Series Backdrop */}
                   {backdropImg && (
                     <div
                       className="absolute inset-0 bg-cover bg-center opacity-40 scale-105 filter blur-[2px] pointer-events-none"
@@ -923,7 +1464,6 @@ export function VideoPlayerModal({
                   )}
                   <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/60 to-black/40 pointer-events-none" />
 
-                  {/* Audio Selector Card (Matches EmbedPlay VIP Audio Selection UI) */}
                   <motion.div
                     initial={{ y: 15, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
@@ -933,7 +1473,6 @@ export function VideoPlayerModal({
                       Selecione um Áudio
                     </h3>
 
-                    {/* DUBLADO / LEGENDADO Pill Tabs */}
                     <div className="flex items-center justify-center gap-3.5 w-full mb-7">
                       <button
                         type="button"
@@ -960,7 +1499,6 @@ export function VideoPlayerModal({
                       </button>
                     </div>
 
-                    {/* Stream Option Buttons */}
                     <div className="w-full space-y-3.5 max-h-[48vh] overflow-y-auto pr-1">
                       {currentOptionsList.map((opt, index) => (
                         <button
@@ -981,6 +1519,65 @@ export function VideoPlayerModal({
                       ))}
                     </div>
                   </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Netflix Auto-Next Episode Countdown Card */}
+            <AnimatePresence>
+              {showAutoNextOverlay && nextEpisodeTarget && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 20, scale: 0.95 }}
+                  className="absolute bottom-20 right-6 z-40 w-80 sm:w-96 bg-zinc-950/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-4 shadow-2xl"
+                >
+                  <div className="flex items-center gap-3 mb-3">
+                    {(nextEpisodeTarget.still || backdropImg) && (
+                      <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-zinc-900 shrink-0 border border-white/10">
+                        <img
+                          src={nextEpisodeTarget.still || backdropImg}
+                          alt={nextEpisodeTarget.title}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                          <SkipForward className="w-4 h-4 text-white fill-current" />
+                        </div>
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-netflix-red block">
+                        Próximo Episódio em {remainingEpisodeSec}s
+                      </span>
+                      <h4 className="text-sm font-bold text-white truncate mt-0.5">
+                        T{nextEpisodeTarget.season}:E{nextEpisodeTarget.episode} —{' '}
+                        {nextEpisodeTarget.title}
+                      </h4>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSwitchEpisode(
+                          nextEpisodeTarget.season,
+                          nextEpisodeTarget.episode
+                        )
+                      }
+                      className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-black uppercase tracking-wider transition-all active:scale-95"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Próximo Episódio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAutoNextCancelled(true)}
+                      className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1013,7 +1610,8 @@ export function VideoPlayerModal({
                   Servidor Temporariamente Indisponível
                 </h3>
                 <p className="text-sm text-white/50 max-w-md mb-8">
-                  O servidor <strong>{currentProvider.name}</strong> não respondeu a tempo. Clique abaixo para alternar automaticamente para outro servidor.
+                  O servidor <strong>{currentProvider.name}</strong> não respondeu a tempo.
+                  Clique abaixo para alternar automaticamente para outro servidor.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-4">
                   <Button
