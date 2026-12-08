@@ -288,36 +288,39 @@ export async function GET(request: NextRequest) {
       return new NextResponse('URL is required', { status: 400 })
     }
 
+    const normalizedTargetUrl = targetUrl.replace('://v1.watchplay.shop', '://v2.watchplay.shop')
+    const isWatchPlayPage = normalizedTargetUrl.includes('watchplay.shop')
+
     // Determine the referer to use
     let referer = 'https://www.google.com/'
     if (refererParam) {
       referer = refererParam
-    } else if (targetUrl.includes('embedplayapi.top')) {
+    } else if (normalizedTargetUrl.includes('embedplayapi.top')) {
       referer = 'https://embedplayapi.top/'
-    } else if (targetUrl.includes('embedplay.one')) {
+    } else if (normalizedTargetUrl.includes('embedplay.one')) {
       referer = 'https://embedplayapi.top/'
-    } else if (targetUrl.includes('embedplayabyss.top')) {
+    } else if (normalizedTargetUrl.includes('embedplayabyss.top')) {
       referer = 'https://www.embedplay.one/'
-    } else if (targetUrl.includes('abysscdn.com')) {
+    } else if (normalizedTargetUrl.includes('abysscdn.com')) {
       referer = 'https://embedplayabyss.top/'
-    } else if (targetUrl.includes('playerflixapi.com') || targetUrl.includes('playerflix.ink')) {
+    } else if (normalizedTargetUrl.includes('playerflixapi.com') || normalizedTargetUrl.includes('playerflix.ink')) {
       referer = 'https://playerflix.ink/'
-    } else if (targetUrl.includes('v1.watchplay.shop')) {
+    } else if (isWatchPlayPage) {
       referer = 'https://playerflix.ink/'
-    } else if (targetUrl.includes('superflixapi.boats') || targetUrl.includes('superflixapi.pro')) {
+    } else if (normalizedTargetUrl.includes('superflixapi.boats') || normalizedTargetUrl.includes('superflixapi.pro')) {
       referer = 'https://cinevision.cyou/'
-    } else if (targetUrl.includes('v1.rdembed.online')) {
+    } else if (normalizedTargetUrl.includes('v1.rdembed.online')) {
       referer = 'https://superflixapi.boats/'
-    } else if (targetUrl.includes('ebtv.lat') || targetUrl.includes('embedtv')) {
+    } else if (/ebtv\d*\.lat/i.test(normalizedTargetUrl) || normalizedTargetUrl.includes('embedtv')) {
       referer = 'https://dioneyflix.notiffly.com.br/'
-    } else if (targetUrl.includes('streamsrcs.2embed.cc')) {
+    } else if (normalizedTargetUrl.includes('streamsrcs.2embed.cc')) {
       referer = 'https://www.2embed.cc/'
-    } else if (targetUrl.includes('lookmovie')) {
+    } else if (normalizedTargetUrl.includes('lookmovie')) {
       referer = 'https://streamsrcs.2embed.cc/'
     }
 
     // Fetch the target URL server-side
-    const response = await axios.get(targetUrl, {
+    const response = await axios.get(normalizedTargetUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -333,8 +336,35 @@ export async function GET(request: NextRequest) {
 
     let html = response.data
 
-    // 0. Neutralize DioneyFlix EmbedTV (ebtv.lat) VAST pre-roll ads, ad-modal & popunders, and enable instant autoplay
-    if (targetUrl.includes('ebtv.lat') || targetUrl.includes('embedtv')) {
+    // 0.5 Dedicated WatchPlay VIP player fixes (fix bottom-left play button, z-index overlap on "Continuar reprodução", and same-origin HLS stream)
+    if (isWatchPlayPage && typeof html === 'string') {
+      const selfOrigin = new URL(request.url).origin
+      html = html.replace(/<script[^>]*analytics\.js[^>]*><\/script>/gi, '')
+      html = html.replace(/<script[^>]*_wauloh[^>]*><\/script>/gi, '')
+      html = html.replace(/<script[^>]*cloudflareinsights\.com[^>]*><\/script>/gi, '')
+      html = html.replace(/href="\/assets\//gi, 'href="https://v2.watchplay.shop/assets/')
+      html = html.replace(/src="\/assets\//gi, 'src="https://v2.watchplay.shop/assets/')
+      html = html.replace(
+        /href="(\/(?:movie|tvshow)\/[^"]+)"/gi,
+        (_m: string, relPath: string) =>
+          `href="/api/player/proxy?url=${encodeURIComponent(`https://v2.watchplay.shop${relPath}`)}"`
+      )
+      html = html.replace(
+        /url:"((?:https?:\\\/\\\/|https?:\/\/)[^"]+)"/g,
+        (_m: string, rawStreamUrl: string) => {
+          const cleanM3u8 = rawStreamUrl.replace(/\\\//g, '/')
+          const proxiedStream = `${selfOrigin}/api/player/stream?url=${encodeURIComponent(cleanM3u8)}&referer=${encodeURIComponent('https://v2.watchplay.shop/')}`
+          return `url:${JSON.stringify(proxiedStream)}`
+        }
+      )
+      html = html.replace(/createMyPlayer\(\{/g, 'window.__reversaArt = createMyPlayer({')
+      html = html.replace(/autoPlayback:true/g, 'autoPlayback:false')
+      html = html.replace(/seek10:false/g, 'seek10:true')
+      html = html.replace(/hotkey:false/g, 'hotkey:true')
+    }
+
+    // 0. Neutralize DioneyFlix EmbedTV (ebtv*.lat) VAST pre-roll ads, ad-modal & popunders, and enable instant autoplay
+    if (/ebtv\d*\.lat/i.test(targetUrl) || targetUrl.includes('embedtv')) {
       html = html.replace(/const\s+VAST_ADS\s*=\s*\[[\s\S]*?\];/gi, 'const VAST_ADS = [];')
       html = html.replace(/<div\s+class=["']ad["']\s+id=["']ad-modal["'][\s\S]*?<\/div>\s*<\/div>/gi, '')
       html = html.replace(/<script[^>]*servetraff[^>]*><\/script>/gi, '')
@@ -386,7 +416,7 @@ export async function GET(request: NextRequest) {
     html = html.replace(/isReallySandboxed\(\)/g, 'false')
 
     // 9. Inject base tag and stealth blocker script right after <head>
-    const baseTag = `<base href="${targetUrl}">`
+    const baseTag = isWatchPlayPage ? '' : `<base href="${normalizedTargetUrl}">`
     const injection = baseTag + COMPREHENSIVE_BLOCKER_SCRIPT
     if (html.includes('<head>')) {
       html = html.replace(/<head>/i, '<head>' + injection)
@@ -407,8 +437,254 @@ export async function GET(request: NextRequest) {
       return `src="/api/player/proxy?url=${encodeURIComponent(p1)}&referer=${encodeURIComponent(targetUrl)}"`
     })
 
-    // 11. Inject auto-start & playback time sync script
-    const autoPlayScript = `
+    // 11. Inject auto-start & playback time sync script (with dedicated WatchPlay fixer when applicable)
+    const watchPlayFixerScript = `
+    <style>
+      .art-video-player .art-loading {
+        display: flex !important;
+        z-index: 75 !important;
+      }
+      .art-video-player .art-bottom {
+        z-index: 65 !important;
+      }
+      .art-video-player .art-controls .art-control {
+        pointer-events: auto !important;
+        cursor: pointer !important;
+      }
+      #reversa-resume-toast {
+        position: absolute;
+        left: 22px;
+        bottom: 86px;
+        z-index: 95;
+        display: none;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #fff;
+        font: 600 13px/1 Arial, sans-serif;
+        pointer-events: auto;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+      }
+      #reversa-resume-close {
+        cursor: pointer;
+        color: #aaa;
+        font-size: 14px;
+        background: none;
+        border: 0;
+        padding: 0 4px;
+        line-height: 1;
+      }
+      #reversa-resume-close:hover {
+        color: #fff;
+      }
+      #reversa-resume-jump {
+        cursor: pointer;
+        color: #e50914;
+        font-weight: 700;
+        background: none;
+        border: 0;
+        padding: 0;
+        font: inherit;
+      }
+      #reversa-resume-jump:hover {
+        text-decoration: underline;
+      }
+    </style>
+    <script>
+      (function() {
+        function parseHashParams() {
+          var res = { t: 0, autoplay: false };
+          try {
+            var h = location.hash || '';
+            var tMatch = h.match(/(?:^|[#&])t=(\\d+)/);
+            if (tMatch) res.t = parseInt(tMatch[1], 10) || 0;
+            if (/(?:^|[#&])autoplay=1(?:&|$)/.test(h)) res.autoplay = true;
+          } catch(e) {}
+          return res;
+        }
+
+        function formatSec(sec) {
+          var s = Math.max(0, Math.floor(sec || 0));
+          var h = Math.floor(s / 3600);
+          var m = Math.floor((s % 3600) / 60);
+          var r = s % 60;
+          var mm = (m < 10 ? '0' : '') + m;
+          var ss = (r < 10 ? '0' : '') + r;
+          return h > 0 ? (h + ':' + mm + ':' + ss) : (mm + ':' + ss);
+        }
+
+        var hashParams = parseHashParams();
+        var resumeSec = hashParams.t;
+        var wantAutoPlay = hashParams.autoplay;
+        var toastEl = null;
+        var toastDismissed = false;
+        var playedTicks = 0;
+
+        function clearWaitingUi() {
+          try {
+            var app = document.querySelector('#tv-player');
+            if (app) app.classList.remove('wp-waiting-user');
+            var initPlay = document.querySelector('.wp-initial-play');
+            if (initPlay) initPlay.remove();
+          } catch(e) {}
+        }
+
+        function hideToast() {
+          if (toastEl) toastEl.style.display = 'none';
+        }
+
+        function unlockAndPlay(seekToSec, allowMutedFallback) {
+          clearWaitingUi();
+          var vid = document.querySelector('#tv-player video') || document.querySelector('video');
+          if (!vid) return;
+
+          var applySeekAndPlay = function() {
+            if (typeof seekToSec === 'number' && seekToSec > 0) {
+              var targetTime = seekToSec;
+              if (vid.duration && isFinite(vid.duration) && targetTime >= vid.duration - 5) {
+                targetTime = Math.max(0, vid.duration - 10);
+              }
+              try { vid.currentTime = targetTime; } catch(e) {}
+            }
+            var attempt = vid.play();
+            if (attempt && typeof attempt.catch === 'function') {
+              attempt.catch(function() {
+                if (allowMutedFallback) {
+                  vid.muted = true;
+                  vid.play().catch(function() {});
+                } else {
+                  vid.addEventListener('canplay', function() {
+                    vid.play().catch(function() {});
+                  }, { once: true });
+                }
+              });
+            }
+          };
+
+          if (typeof seekToSec === 'number' && seekToSec > 0 && vid.readyState < 1) {
+            vid.addEventListener('loadedmetadata', applySeekAndPlay, { once: true });
+            try { vid.load(); } catch(e) {}
+          } else {
+            applySeekAndPlay();
+          }
+        }
+
+        // Capture-phase click handler on bottom-left Play/Pause button
+        document.addEventListener('click', function(e) {
+          var target = e.target;
+          var btn = target && target.closest ? target.closest('.art-control-playAndPause') : null;
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          var vid = document.querySelector('#tv-player video') || document.querySelector('video');
+          if (!vid) return;
+          if (vid.paused) {
+            unlockAndPlay();
+          } else {
+            vid.pause();
+          }
+        }, true);
+
+        function mountToast(playerBox) {
+          if (toastEl || toastDismissed || resumeSec < 15 || wantAutoPlay) return;
+          toastEl = document.createElement('div');
+          toastEl.id = 'reversa-resume-toast';
+          toastEl.innerHTML =
+            '<button type="button" id="reversa-resume-close" aria-label="Fechar">✕</button>' +
+            '<span>Último ponto assistido ' + formatSec(resumeSec) + '</span>' +
+            '<button type="button" id="reversa-resume-jump">Continuar reprodução</button>';
+          playerBox.appendChild(toastEl);
+          toastEl.style.display = 'flex';
+
+          var closeBtn = toastEl.querySelector('#reversa-resume-close');
+          var jumpBtn = toastEl.querySelector('#reversa-resume-jump');
+          if (closeBtn) {
+            closeBtn.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              toastDismissed = true;
+              hideToast();
+            });
+          }
+          if (jumpBtn) {
+            jumpBtn.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              toastDismissed = true;
+              hideToast();
+              unlockAndPlay(resumeSec, false);
+            });
+          }
+        }
+
+        var boundVideo = null;
+        var didAutoPlay = false;
+
+        function bindVideoEvents() {
+          var playerBox = document.querySelector('.art-video-player');
+          var vid = document.querySelector('#tv-player video') || document.querySelector('video');
+          if (!playerBox || !vid) return;
+
+          if (boundVideo !== vid) {
+            boundVideo = vid;
+            vid.addEventListener('play', clearWaitingUi);
+            vid.addEventListener('playing', function() {
+              clearWaitingUi();
+              if (window.top) {
+                window.top.postMessage({ type: 'REVERSA_PLAYER_PLAY' }, '*');
+              }
+            });
+            vid.addEventListener('ended', function() {
+              if (window.top) {
+                window.top.postMessage({ type: 'REVERSA_PLAYER_ENDED' }, '*');
+              }
+            });
+            vid.addEventListener('loadedmetadata', function() {
+              mountToast(playerBox);
+              if (wantAutoPlay && !didAutoPlay) {
+                didAutoPlay = true;
+                unlockAndPlay(resumeSec > 15 ? resumeSec : undefined, true);
+              }
+            });
+          }
+
+          if (vid.readyState >= 1) {
+            mountToast(playerBox);
+            if (wantAutoPlay && !didAutoPlay) {
+              didAutoPlay = true;
+              unlockAndPlay(resumeSec > 15 ? resumeSec : undefined, true);
+            }
+          }
+        }
+
+        document.addEventListener('DOMContentLoaded', bindVideoEvents);
+        setInterval(function() {
+          bindVideoEvents();
+          try {
+            var vid = boundVideo || document.querySelector('video');
+            if (!vid) return;
+            if (!vid.paused && vid.currentTime > 0) {
+              playedTicks++;
+              if (playedTicks >= 6 && toastEl && toastEl.style.display !== 'none') {
+                hideToast();
+              }
+              if (window.top) {
+                window.top.postMessage({
+                  type: 'REVERSA_PLAYER_TIME',
+                  currentTime: vid.currentTime,
+                  duration: vid.duration || 0
+                }, '*');
+              }
+            }
+          } catch(e) {}
+        }, 1000);
+      })();
+    </script>
+    `
+
+    const genericAutoPlayScript = `
     <script>
       (function() {
         function triggerPlayer() {
@@ -464,10 +740,12 @@ export async function GET(request: NextRequest) {
       })();
     </script>
     `
+
+    const injectedFooterScript = isWatchPlayPage ? watchPlayFixerScript : genericAutoPlayScript
     if (html.includes('</body>')) {
-      html = html.replace('</body>', autoPlayScript + '</body>')
+      html = html.replace('</body>', injectedFooterScript + '</body>')
     } else {
-      html = html + autoPlayScript
+      html = html + injectedFooterScript
     }
 
     return new NextResponse(html, {

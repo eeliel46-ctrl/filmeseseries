@@ -20,12 +20,14 @@ import { Button } from '@/components/ui/button'
 
 interface LiveTvPlayerModalProps {
   channel: Channel | null
+  allChannels?: Channel[]
   onClose: () => void
   onSelectChannel?: (channel: Channel) => void
 }
 
 export function LiveTvPlayerModal({
   channel,
+  allChannels,
   onClose,
   onSelectChannel,
 }: LiveTvPlayerModalProps) {
@@ -94,9 +96,10 @@ export function LiveTvPlayerModal({
     }
   }
 
-  const relatedChannels = CHANNELS_DATA.filter(
-    (c) => c.category === channel.category && c.id !== channel.id
-  ).slice(0, 8)
+  const sourceChannels = allChannels && allChannels.length > 0 ? allChannels : CHANNELS_DATA
+  const relatedChannels = sourceChannels
+    .filter((c) => c.category === channel.category && c.id !== channel.id)
+    .slice(0, 12)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-xl p-2 sm:p-4 md:p-6 animate-in fade-in duration-200">
@@ -216,7 +219,7 @@ export function LiveTvPlayerModal({
               sandbox={
                 !finalStreamUrl.includes('rdembed.online') &&
                 !finalStreamUrl.includes('superflixapi.')
-                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen'
+                  ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
                   : undefined
               }
               referrerPolicy="origin"

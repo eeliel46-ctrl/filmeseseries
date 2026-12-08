@@ -1,9 +1,11 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { CHANNELS_DATA, CHANNEL_CATEGORIES, Channel } from '@/lib/channels-data'
+import { classifyLiveEvent, formatBroadcasterLabel } from '@/lib/live-events'
+import { LiveEventsShowcase } from '@/components/ui/live-events-showcase'
 import { LiveTvPlayerModal } from '@/components/ui/live-tv-player-modal'
 import {
   Search,
@@ -24,24 +26,27 @@ export default function CanaisPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('todos')
   const [searchQuery, setSearchQuery] = useState<string>('')
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null)
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false)
 
-  // Fetch all 183 live channels + real-time EPG from DioneyFlix API
-  useEffect(() => {
-    let isMounted = true
-    fetch('/api/tv-channels')
-      .then((res) => res.json())
-      .then((data) => {
-        if (isMounted && data?.success && Array.isArray(data.channels) && data.channels.length > 0) {
-          setChannels(data.channels)
-        }
-      })
-      .catch((err) => {
-        console.warn('[CanaisPage] Using fallback static channels:', err)
-      })
-    return () => {
-      isMounted = false
+  const loadChannels = useCallback(async (isInitial = false) => {
+    if (!isInitial) setIsRefreshing(true)
+    try {
+      const res = await fetch('/api/tv-channels', { cache: 'no-store' })
+      const data = await res.json()
+      if (data?.success && Array.isArray(data.channels) && data.channels.length > 0) {
+        setChannels(data.channels)
+      }
+    } catch (err) {
+      console.warn('[CanaisPage] Using fallback static channels:', err)
+    } finally {
+      if (!isInitial) setIsRefreshing(false)
     }
   }, [])
+
+  // Fetch all live channels + real-time EPG from DioneyFlix API
+  useEffect(() => {
+    loadChannels(true)
+  }, [loadChannels])
 
   // Featured Channel for Hero Banner
   const featuredChannel = useMemo(() => {
@@ -56,14 +61,19 @@ export default function CanaisPage() {
   const filteredChannels = useMemo(() => {
     return channels.filter((channel) => {
       const matchesCategory =
-        selectedCategory === 'todos' || channel.category === selectedCategory
+        selectedCategory === 'todos' ||
+        (selectedCategory === 'eventos'
+          ? classifyLiveEvent(channel) !== null
+          : channel.category === selectedCategory)
+      const q = searchQuery.trim().toLowerCase()
       const matchesSearch =
-        searchQuery.trim() === '' ||
-        channel.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        channel.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (channel.currentProgram &&
-          channel.currentProgram.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        channel.tags.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()))
+        q === '' ||
+        channel.name.toLowerCase().includes(q) ||
+        channel.description.toLowerCase().includes(q) ||
+        (channel.currentProgram && channel.currentProgram.toLowerCase().includes(q)) ||
+        (channel.epg?.currentTitle && channel.epg.currentTitle.toLowerCase().includes(q)) ||
+        (channel.channelSlug && channel.channelSlug.toLowerCase().includes(q)) ||
+        channel.tags.some((t) => t.toLowerCase().includes(q))
 
       return matchesCategory && matchesSearch
     })
@@ -263,6 +273,18 @@ export default function CanaisPage() {
           </div>
         </section>
 
+        {/* ================= LIVE GAMES, FIGHTS & EVENTS SHOWCASE ================= */}
+        {selectedCategory === 'todos' && searchQuery.trim() === '' && (
+          <section className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-8">
+            <LiveEventsShowcase
+              channels={channels}
+              onSelectChannel={(ch) => setActiveChannel(ch)}
+              onRefresh={() => loadChannels(false)}
+              isRefreshing={isRefreshing}
+            />
+          </section>
+        )}
+
         {/* ================= CHANNELS GRID ================= */}
         <section className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 pt-8">
           <div className="flex items-center justify-between mb-6">
@@ -337,7 +359,9 @@ export default function CanaisPage() {
                         <span className="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 font-mono font-bold">
                           {channel.number || 'TV'}
                         </span>
-                        <span className="capitalize">{channel.category}</span>
+                        <span className="capitalize truncate">
+                          {channel.isEvent ? formatBroadcasterLabel(channel) : channel.category}
+                        </span>
                       </div>
 
                       <h3 className="text-sm font-bold text-white group-hover:text-red-400 transition-colors line-clamp-1 mt-1">
@@ -396,6 +420,7 @@ export default function CanaisPage() {
       {activeChannel && (
         <LiveTvPlayerModal
           channel={activeChannel}
+          allChannels={channels}
           onClose={() => setActiveChannel(null)}
           onSelectChannel={(newChannel) => setActiveChannel(newChannel)}
         />

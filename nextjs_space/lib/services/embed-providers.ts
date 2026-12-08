@@ -28,10 +28,10 @@ export const embedProviders: EmbedProvider[] = [
     description: 'Player limpo estilo Netflix com stream HLS direto, sem anúncios e sem abrir novas abas.',
     getMovieUrl: (tmdbId: string, imdbId?: string) => {
       const id = imdbId || tmdbId
-      return `https://v1.watchplay.shop/movie/${id}`
+      return `/api/player/proxy?url=${encodeURIComponent(`https://v2.watchplay.shop/movie/${id}`)}`
     },
     getSeriesUrl: (tmdbId: string, season: number, episode: number) => {
-      return `https://v1.watchplay.shop/tvshow/${tmdbId}/${season}/${episode}`
+      return `/api/player/proxy?url=${encodeURIComponent(`https://v2.watchplay.shop/tvshow/${tmdbId}/${season}/${episode}`)}`
     },
     supportsSandbox: true,
     hasNativeAudioSelector: false,

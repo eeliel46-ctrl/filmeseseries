@@ -132,6 +132,7 @@ export function VideoPlayerModal({
   const hasNativeTimeRef = useRef(false)
   const hasPlaybackStartedRef = useRef(false)
   const autoAdvancedKeyRef = useRef<string>('')
+  const autoPlayNextLoadRef = useRef(false)
   const latestProgressRef = useRef({
     currentTimeSec: 0,
     durationSec: 2880,
@@ -148,6 +149,8 @@ export function VideoPlayerModal({
       setBrowseSeason(season || 1)
       setShowEpisodeMenu(false)
       setShowProviderMenu(false)
+    } else {
+      autoPlayNextLoadRef.current = false
     }
   }, [isOpen, content?.id, season, episode])
 
@@ -155,18 +158,26 @@ export function VideoPlayerModal({
     hasPlaybackStartedRef.current = hasPlaybackStarted
   }, [hasPlaybackStarted])
 
-  const appendStartTimeToUrl = useCallback((rawUrl: string, startSec: number) => {
-    if (!rawUrl || startSec < 15) return rawUrl
-    const sec = Math.floor(startSec)
-    if (rawUrl.includes('vidlink.pro')) {
-      const sep = rawUrl.includes('?') ? '&' : '?'
-      return `${rawUrl}${sep}startAt=${sec}`
-    }
-    if (rawUrl.includes('/api/player/proxy')) {
-      return rawUrl.includes('#') ? rawUrl : `${rawUrl}#t=${sec}`
-    }
-    return rawUrl
-  }, [])
+  const appendStartTimeToUrl = useCallback(
+    (rawUrl: string, startSec: number, autoPlay?: boolean) => {
+      if (!rawUrl) return rawUrl
+      const sec = Math.floor(startSec || 0)
+      if (rawUrl.includes('vidlink.pro')) {
+        if (sec < 15) return rawUrl
+        const sep = rawUrl.includes('?') ? '&' : '?'
+        return `${rawUrl}${sep}startAt=${sec}`
+      }
+      if (rawUrl.includes('/api/player/proxy')) {
+        const base = rawUrl.split('#')[0]
+        const hashParts: string[] = []
+        if (sec >= 15) hashParts.push(`t=${sec}`)
+        if (autoPlay) hashParts.push('autoplay=1')
+        return hashParts.length > 0 ? `${base}#${hashParts.join('&')}` : base
+      }
+      return rawUrl
+    },
+    []
+  )
 
   // Keep latestProgressRef synced for instant save on close/episode switch
   useEffect(() => {
@@ -241,6 +252,7 @@ export function VideoPlayerModal({
         return
       }
       saveCurrentWatchState()
+      autoPlayNextLoadRef.current = true
       setShowEpisodeMenu(false)
       setAutoNextCancelled(false)
       setHasPlaybackStarted(false)
@@ -518,6 +530,14 @@ export function VideoPlayerModal({
           payload = JSON.parse(payload)
         }
         if (!payload || typeof payload !== 'object') return
+
+        if (payload.type === 'REVERSA_PLAYER_PLAY') {
+          hasNativeTimeRef.current = true
+          if (!hasPlaybackStartedRef.current) {
+            setHasPlaybackStarted(true)
+          }
+          return
+        }
 
         // Instant Auto-Next on native video ended event
         const isEndedEvent =
@@ -824,9 +844,12 @@ export function VideoPlayerModal({
         setDubladoOptions(apiDubOptions)
         setLegendadoOptions(mergedLegendado)
 
+        const shouldAutoPlay = autoPlayNextLoadRef.current
+        autoPlayNextLoadRef.current = false
         const resolvedWithStart = appendStartTimeToUrl(
           result.url,
-          latestProgressRef.current.currentTimeSec
+          latestProgressRef.current.currentTimeSec,
+          shouldAutoPlay
         )
 
         if (
@@ -1343,10 +1366,11 @@ export function VideoPlayerModal({
               </div>
             </div>
 
-            {/* "Último ponto assistido" Pill — ONLY shown AFTER player loaded & playback started AND ONLY IF real saved point exists */}
+            {/* "Último ponto assistido" Pill — ONLY shown AFTER player loaded & playback started AND ONLY IF real saved point exists (hidden when WatchPlay proxy already renders it inside player) */}
             <AnimatePresence>
               {!isSmartLoading &&
                 !showAudioSelectorScreen &&
+                !playerUrl.includes('/api/player/proxy') &&
                 hasPlaybackStarted &&
                 showResumeBanner &&
                 initialResumeSec >= 15 && (

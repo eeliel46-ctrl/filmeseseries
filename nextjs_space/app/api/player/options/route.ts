@@ -79,11 +79,19 @@ export async function GET(request: NextRequest) {
       superflixapi: 'SUPERFLIX',
     }
 
+    const wrapWatchPlayProxy = (rawUrl: string) => {
+      if (!rawUrl.includes('watchplay.shop')) return rawUrl
+      const normalized = rawUrl.replace('://v1.watchplay.shop', '://v2.watchplay.shop')
+      return `/api/player/proxy?url=${encodeURIComponent(normalized)}`
+    }
+
     rawOptions.forEach((opt, idx) => {
       if (!opt?.embed || seenUrls.has(opt.embed)) return
       if (opt.embed.includes('superflixapi.boats') && rawOptions.length > 1) return
 
       seenUrls.add(opt.embed)
+      const wrappedEmbed = wrapWatchPlayProxy(opt.embed)
+      seenUrls.add(wrappedEmbed)
       const isPt = (opt.lang || 'pt-br').toLowerCase().startsWith('pt')
       const normalizedLang: 'pt-br' | 'en-us' = isPt ? 'pt-br' : 'en-us'
       const rawId = (opt.id || `opt-${idx + 1}`).toLowerCase()
@@ -94,7 +102,7 @@ export async function GET(request: NextRequest) {
         label: opt.label || `Opção ${idx + 1}`,
         serverTag,
         lang: normalizedLang,
-        embedUrl: opt.embed,
+        embedUrl: wrappedEmbed,
         adFree: opt.budget === 'success',
       }
 
@@ -106,9 +114,10 @@ export async function GET(request: NextRequest) {
     })
 
     // Deterministic Dublado URLs (guaranteed to work on Vercel even if Ajax.php blocks serverless IPs)
-    const watchPlayUrl = isMovie
-      ? `https://v1.watchplay.shop/movie/${imdbId || tmdbId}`
-      : `https://v1.watchplay.shop/tvshow/${tmdbId}/${season}/${episode}`
+    const rawWatchPlayUrl = isMovie
+      ? `https://v2.watchplay.shop/movie/${imdbId || tmdbId}`
+      : `https://v2.watchplay.shop/tvshow/${tmdbId}/${season}/${episode}`
+    const watchPlayUrl = wrapWatchPlayProxy(rawWatchPlayUrl)
 
     const playerFlixHubUrl = isMovie
       ? `https://playerflix.ink/filme/${imdbId || tmdbId}`
@@ -118,8 +127,9 @@ export async function GET(request: NextRequest) {
       ? `https://myembed.biz/filme/${imdbId || tmdbId}`
       : `https://myembed.biz/serie/${tmdbId}/${season}/${episode}`
 
-    if (!seenUrls.has(watchPlayUrl)) {
+    if (!seenUrls.has(watchPlayUrl) && !seenUrls.has(rawWatchPlayUrl)) {
       seenUrls.add(watchPlayUrl)
+      seenUrls.add(rawWatchPlayUrl)
       dubladoOptions.unshift({
         id: 'watchplay-direct-pt',
         label: 'WatchPlay Dublado',

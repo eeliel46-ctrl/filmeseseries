@@ -25,6 +25,9 @@ export interface Channel {
   }[]
   tags: string[]
   isFeatured?: boolean
+  groupName?: string
+  isEvent?: boolean
+  channelSlug?: string
 }
 
 export interface ChannelCategory {
@@ -35,6 +38,7 @@ export interface ChannelCategory {
 
 export const CHANNEL_CATEGORIES: ChannelCategory[] = [
   { id: 'todos', label: 'Todos os Canais', icon: '📺' },
+  { id: 'eventos', label: 'Jogos & Lutas Ao Vivo', icon: '🔥' },
   { id: 'abertos', label: 'Canais Abertos', icon: '📡' },
   { id: 'esportes', label: 'Esportes', icon: '⚽' },
   { id: 'filmes', label: 'Filmes & Séries', icon: '🎬' },

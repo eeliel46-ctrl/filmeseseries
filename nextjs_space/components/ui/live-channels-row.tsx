@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { Tv, Radio, Play, ChevronRight, Sparkles } from 'lucide-react'
 import { CHANNELS_DATA, Channel } from '@/lib/channels-data'
+import { LiveEventsShowcase } from '@/components/ui/live-events-showcase'
 import { LiveTvPlayerModal } from '@/components/ui/live-tv-player-modal'
 
 export function LiveChannelsRow() {
@@ -12,7 +13,7 @@ export function LiveChannelsRow() {
 
   useEffect(() => {
     let mounted = true
-    fetch('/api/tv-channels')
+    fetch('/api/tv-channels', { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
         if (mounted && data?.success && Array.isArray(data.channels) && data.channels.length > 0) {
@@ -31,8 +32,16 @@ export function LiveChannelsRow() {
   const featuredChannels = channels.filter((c) => c.isFeatured).slice(0, 10)
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-10">
+      <LiveEventsShowcase
+        channels={channels}
+        onSelectChannel={(ch) => setSelectedChannel(ch)}
+        maxItems={8}
+        showViewAllLink
+      />
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-600/20 border border-red-500/30 text-red-400 text-xs font-bold">
             <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
@@ -126,10 +135,12 @@ export function LiveChannelsRow() {
       {selectedChannel && (
         <LiveTvPlayerModal
           channel={selectedChannel}
+          allChannels={channels}
           onClose={() => setSelectedChannel(null)}
           onSelectChannel={(newChannel) => setSelectedChannel(newChannel)}
         />
       )}
+      </div>
     </div>
   )
 }
