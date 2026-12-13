@@ -34,6 +34,7 @@ export function LiveTvPlayerModal({
   const [selectedServerIndex, setSelectedServerIndex] = useState(0)
   const [isIframeLoaded, setIsIframeLoaded] = useState(false)
   const [hasError, setHasError] = useState(false)
+  const [isSlowLoad, setIsSlowLoad] = useState(false)
   const [useProxy, setUseProxy] = useState(false)
   const [keyReload, setKeyReload] = useState(0)
   const [showChannelList, setShowChannelList] = useState(false)
@@ -43,9 +44,21 @@ export function LiveTvPlayerModal({
     setSelectedServerIndex(0)
     setIsIframeLoaded(false)
     setHasError(false)
+    setIsSlowLoad(false)
     setUseProxy(false)
     setKeyReload(0)
   }, [channel?.id])
+
+  useEffect(() => {
+    if (isIframeLoaded || hasError) {
+      setIsSlowLoad(false)
+      return
+    }
+    const timer = setTimeout(() => {
+      setIsSlowLoad(true)
+    }, 9000)
+    return () => clearTimeout(timer)
+  }, [isIframeLoaded, hasError, selectedServerIndex, keyReload, channel?.id])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -71,6 +84,7 @@ export function LiveTvPlayerModal({
   const handleReload = () => {
     setIsIframeLoaded(false)
     setHasError(false)
+    setIsSlowLoad(false)
     setKeyReload((prev) => prev + 1)
   }
 
@@ -85,6 +99,7 @@ export function LiveTvPlayerModal({
       setSelectedServerIndex(nextIndex)
       setIsIframeLoaded(false)
       setHasError(false)
+      setIsSlowLoad(false)
     }
   }
 
@@ -171,12 +186,27 @@ export function LiveTvPlayerModal({
         {/* Player Container */}
         <div className="relative flex-1 bg-black min-h-[320px] sm:min-h-[460px] md:min-h-[540px] flex items-center justify-center overflow-hidden">
           {!isIframeLoaded && !hasError && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-zinc-950/90 backdrop-blur-sm gap-3">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-zinc-950/90 backdrop-blur-sm gap-3 px-4 text-center">
               <div className="w-12 h-12 rounded-full border-4 border-red-500/20 border-t-red-500 animate-spin" />
               <div className="text-sm font-medium text-zinc-300 flex items-center gap-2">
                 <Radio className="w-4 h-4 text-red-500 animate-pulse" />
                 Sintonizando {channel.name} ({currentServer.name})...
               </div>
+              {isSlowLoad && channel.servers.length > 1 && (
+                <div className="mt-2 flex flex-col items-center gap-2">
+                  <p className="text-xs text-zinc-400">
+                    Este servidor está demorando para responder.
+                  </p>
+                  <Button
+                    size="sm"
+                    onClick={handleNextServer}
+                    className="bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                  >
+                    <RotateCw className="w-3.5 h-3.5 mr-1.5" />
+                    Mudar para Próximo Servidor
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
