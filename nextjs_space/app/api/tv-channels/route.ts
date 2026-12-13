@@ -180,8 +180,8 @@ export async function GET() {
           isFeatured: featuredIds.has(c.id),
           servers: [
             {
-              name: 'Servidor 1 (DioneyFlix Anti-Trava)',
-              url: `/api/player/proxy?url=${encodeURIComponent(cleanEmbedUrl)}`,
+              name: 'Servidor 1 (DioneyFlix Direct HD)',
+              url: cleanEmbedUrl,
               type: 'iframe',
             },
             {
@@ -195,8 +195,8 @@ export async function GET() {
               type: 'iframe',
             },
             {
-              name: 'Servidor 4 (DioneyFlix Original)',
-              url: cleanEmbedUrl,
+              name: 'Servidor 4 (DioneyFlix Proxy)',
+              url: `/api/player/proxy?url=${encodeURIComponent(cleanEmbedUrl)}`,
               type: 'iframe',
             },
           ],

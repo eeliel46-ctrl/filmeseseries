@@ -118,13 +118,8 @@ const COMPREHENSIVE_BLOCKER_SCRIPT = `
           } catch(e) {}
           
           if (absoluteUrl.startsWith('http') && !absoluteUrl.includes(window.location.host)) {
-            if (absoluteUrl.includes('whos.amung.us') || absoluteUrl.includes('servetraff') || absoluteUrl.includes('srv224') || absoluteUrl.includes('capitalhospitals') || absoluteUrl.includes('fibulaeanicut')) {
-              console.log('[StealthBlocker] Blocked tracker iframe src:', absoluteUrl);
-              value = 'about:blank';
-            } else {
-              console.log('[StealthBlocker] Proxied iframe src property:', absoluteUrl);
-              value = '/api/player/proxy?url=' + encodeURIComponent(absoluteUrl) + '&referer=' + encodeURIComponent(originalUrl);
-            }
+            console.log('[StealthBlocker] Proxied iframe src property:', absoluteUrl);
+            value = '/api/player/proxy?url=' + encodeURIComponent(absoluteUrl) + '&referer=' + encodeURIComponent(originalUrl);
           }
         }
         originalSrcDescriptor.set.call(this, value);
@@ -142,13 +137,8 @@ const COMPREHENSIVE_BLOCKER_SCRIPT = `
         } catch(e) {}
 
         if (absoluteUrl.startsWith('http') && !absoluteUrl.includes(window.location.host)) {
-          if (absoluteUrl.includes('whos.amung.us') || absoluteUrl.includes('servetraff') || absoluteUrl.includes('srv224') || absoluteUrl.includes('capitalhospitals') || absoluteUrl.includes('fibulaeanicut')) {
-            console.log('[StealthBlocker] Blocked tracker iframe setAttribute src:', absoluteUrl);
-            value = 'about:blank';
-          } else {
-            console.log('[StealthBlocker] Proxied iframe setAttribute src:', absoluteUrl);
-            value = '/api/player/proxy?url=' + encodeURIComponent(absoluteUrl) + '&referer=' + encodeURIComponent(originalUrl);
-          }
+          console.log('[StealthBlocker] Proxied iframe setAttribute src:', absoluteUrl);
+          value = '/api/player/proxy?url=' + encodeURIComponent(absoluteUrl) + '&referer=' + encodeURIComponent(originalUrl);
         }
       }
     }
@@ -373,83 +363,16 @@ export async function GET(request: NextRequest) {
       html = html.replace(/hotkey:false/g, 'hotkey:true')
     }
 
-    // 0. Neutralize DioneyFlix EmbedTV (ebtv*.lat) VAST pre-roll ads, ad-modal, P2P stalls & tracker bloat, and tune HLS buffer
+    // 0. Neutralize DioneyFlix EmbedTV (ebtv*.lat) VAST pre-roll ads, ad-modal & popunders, and enable instant autoplay
     if (/ebtv\d*\.lat/i.test(targetUrl) || targetUrl.includes('embedtv')) {
-      // Strip VAST pre-roll ads & ad modals/scripts/trackers
       html = html.replace(/const\s+VAST_ADS\s*=\s*\[[\s\S]*?\];/gi, 'const VAST_ADS = [];')
-      html = html.replace(/vastSeenToday\s*=\s*false;/gi, 'vastSeenToday = true;')
       html = html.replace(/<div\s+class=["']ad["']\s+id=["']ad-modal["'][\s\S]*?<\/div>\s*<\/div>/gi, '')
-      html = html.replace(/<ins\b[^>]*class=["']7236739a["'][^>]*><\/ins>/gi, '')
-      html = html.replace(/<script\b[^>]*type=["']importmap["'][^>]*>[\s\S]*?<\/script>/gi, '')
       html = html.replace(/<script[^>]*servetraff[^>]*><\/script>/gi, '')
-      html = html.replace(/<script[^>]*srv224[^>]*><\/script>/gi, '')
-      html = html.replace(/<script[^>]*capitalhospitals[^>]*><\/script>/gi, '')
-      html = html.replace(/<script[^>]*fibulaeanicut[^>]*><\/script>/gi, '')
       html = html.replace(/<script[^>]*agl004[^>]*><\/script>/gi, '')
-      html = html.replace(/<script[^>]*\.\.\/test\.js[^>]*><\/script>/gi, '')
       html = html.replace(/<script[^>]*test\.js[^>]*><\/script>/gi, '')
-      html = html.replace(/<script>\s*const\s+referer\s*=[\s\S]*?startCounter\(\);\s*<\/script>/gi, '')
       html = html.replace(/function\s+open74\s*\([^)]*\)\s*\{/gi, 'function open74(){return;} function _orig_open74(){')
       html = html.replace(/function\s+open85\s*\([^)]*\)\s*\{/gi, 'function open85(){return;} function _orig_open85(){')
-
-      // Disable WebRTC P2P engine (main cause of 8s+ stalls & tracker overhead) and use direct HTTP CDN
-      html = html.replace(
-        /const\s+p2pReady\s*=\s*IS_IOS\s*\?[\s\S]*?Promise\.resolve\(null\)\);/i,
-        'const p2pReady = Promise.resolve(null);'
-      )
-      html = html.replace(/let\s+p2pOff\s*=\s*false;/gi, 'let p2pOff = true;')
-
-      // Tune HLS.js for 10s MPEG-TS live segments (larger buffer, disable lowLatencyMode, stronger retries)
-      html = html.replace(/delay:\s*['"]balanced['"]/g, "delay: 'performance'")
-      html = html.replace(/performance:\s*\{\s*label:\s*['"]Desempenho['"],\s*segments:\s*4\s*\}/g, "performance: { label: 'Desempenho', segments: 5 }")
-      html = html.replace(/balanced:\s*\{\s*label:\s*['"]Equilibrado['"],\s*segments:\s*2\s*\}/g, "balanced: { label: 'Equilibrado', segments: 3 }")
-      html = html.replace(/lowLatencyMode:\s*true,/g, 'lowLatencyMode: false,')
-      html = html.replace(/maxBufferLength:\s*30,/g, 'maxBufferLength: 60, maxMaxBufferLength: 120, fragLoadingMaxRetry: 6, fragLoadingTimeOut: 20000, nudgeMaxRetry: 10, maxBufferHole: 0.5,')
-      html = html.replace(/backBufferLength:\s*60,/g, 'backBufferLength: 30,')
-      html = html.replace(/manifestLoadingMaxRetry:\s*1,/g, 'manifestLoadingMaxRetry: 4,')
-      html = html.replace(/levelLoadingMaxRetry:\s*2,/g, 'levelLoadingMaxRetry: 4,')
-
-      // Recover softly with startLoad() at 5s before tearing down player at 15s
-      html = html.replace(
-        /const\s+STALL_LIMIT\s*=\s*8000;[\s\S]*?\},\s*1000\);/i,
-        `const STALL_LIMIT = 5000;
-            let lastTime = -1;
-            let stalledSince = 0;
-            let lastSoftRecovery = 0;
-            let lastRecovery = 0;
-
-            setInterval(() => {
-                if (!state.started || video.paused || state.error) {
-                    stalledSince = 0;
-                    return;
-                }
-                if (video.currentTime !== lastTime) {
-                    lastTime = video.currentTime;
-                    stalledSince = 0;
-                    return;
-                }
-                if (!stalledSince) stalledSince = Date.now();
-                const stalledMs = Date.now() - stalledSince;
-                if (stalledMs >= STALL_LIMIT && stalledMs < 15000 && Date.now() - lastSoftRecovery > 6000) {
-                    lastSoftRecovery = Date.now();
-                    try { hls?.startLoad(); } catch(e) {}
-                    return;
-                }
-                if (stalledMs >= 15000 && Date.now() - lastRecovery > 20000) {
-                    stalledSince = 0;
-                    lastRecovery = Date.now();
-                    console.warn('[player] Vídeo parado há 15s: reconectando');
-                    load();
-                }
-            }, 1000);`
-      )
-
-      // Auto-start playback with muted fallback if unmuted autoplay is blocked
-      html = html.replace(
-        /video\.play\(\)\.catch\(\(\)\s*=>\s*set\(\{\s*loading:\s*false\s*\}\)\);/gi,
-        'video.play().catch(() => { video.muted = true; video.play().catch(() => set({ loading: false })); });'
-      )
-      html = html.replace(/render\(\);\s*\/\/\s*sem autoplay[^\n]*/gi, 'render(); setTimeout(function(){ try { load(); } catch(e){} }, 100);')
+      html = html.replace(/render\(\);\s*\/\/\s*sem autoplay[^\n]*/gi, 'render(); setTimeout(function(){ try { load(); } catch(e){} }, 150);')
     }
 
     // 1. Remove disable-devtool to permit seamless operation

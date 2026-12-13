@@ -54,8 +54,8 @@ function buildChannelServers(slug: string, altSlug?: string): Channel['servers']
   const ebtvUrl = `${DIONEYFLIX_EBTV_BASE}/${ebtvSlug}`
   const servers: Channel['servers'] = [
     {
-      name: 'Servidor 1 (DioneyFlix Anti-Trava)',
-      url: `/api/player/proxy?url=${encodeURIComponent(ebtvUrl)}`,
+      name: 'Servidor 1 (DioneyFlix Direct HD)',
+      url: ebtvUrl,
       type: 'iframe',
     },
     {
@@ -69,8 +69,8 @@ function buildChannelServers(slug: string, altSlug?: string): Channel['servers']
       type: 'iframe',
     },
     {
-      name: 'Servidor 4 (DioneyFlix Original)',
-      url: ebtvUrl,
+      name: 'Servidor 4 (DioneyFlix Proxy)',
+      url: `/api/player/proxy?url=${encodeURIComponent(ebtvUrl)}`,
       type: 'iframe',
     },
   ]
