@@ -235,7 +235,10 @@ html:-webkit-full-screen {
 html:fullscreen .player-fullscreen-container,
 html:-webkit-full-screen .player-fullscreen-container,
 .player-fullscreen-container:fullscreen,
-.player-fullscreen-container:-webkit-full-screen {
+.player-fullscreen-container:-webkit-full-screen,
+.player-fullscreen-container.is-expanded-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
   max-width: none !important;
@@ -245,18 +248,20 @@ html:-webkit-full-screen .player-fullscreen-container,
   margin: 0 !important;
   padding: 0 !important;
   transform: none !important;
+  z-index: 9999 !important;
 }
 
 html:fullscreen .player-fullscreen-container iframe,
 html:-webkit-full-screen .player-fullscreen-container iframe,
 .player-fullscreen-container:fullscreen iframe,
-.player-fullscreen-container:-webkit-full-screen iframe {
-  width: 100vw !important;
-  height: 100vh !important;
+.player-fullscreen-container:-webkit-full-screen iframe,
+.player-fullscreen-container.is-expanded-fullscreen iframe {
+  width: 100% !important;
+  height: 100% !important;
   max-width: none !important;
   max-height: none !important;
-  border-radius: 0 !important;
   border: 0 !important;
+  border-radius: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
   transform: none !important;

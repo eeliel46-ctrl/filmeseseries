@@ -167,6 +167,21 @@ export function VideoPlayerModal({
     (rawUrl: string, startSec: number, autoPlay?: boolean) => {
       if (!rawUrl) return rawUrl
       const sec = Math.floor(startSec || 0)
+      if (rawUrl.includes('watchplay.shop')) {
+        try {
+          const parsed = new URL(rawUrl)
+          parsed.searchParams.set('_t', String(Date.now()))
+          return parsed.toString()
+        } catch {
+          const [base, hash] = rawUrl.split('#')
+          const cleaned = base
+            .replace(/([?&])_t=[^&]*&?/g, '$1')
+            .replace(/[?&]$/, '')
+          const sep = cleaned.includes('?') ? '&' : '?'
+          const busted = `${cleaned}${sep}_t=${Date.now()}`
+          return hash ? `${busted}#${hash}` : busted
+        }
+      }
       if (rawUrl.includes('vidlink.pro')) {
         if (sec < 15) return rawUrl
         const sep = rawUrl.includes('?') ? '&' : '?'
@@ -976,19 +991,14 @@ export function VideoPlayerModal({
     }
   }, [clearFullscreenHeaderTimer])
 
-  // Fullscreen Handler targeting root documentElement (with container fallback & clean native state sync)
+  // Fullscreen Handler targeting containerRef directly (with unconditional CSS edge-to-edge fallback)
   const toggleFullscreen = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation()
 
       const doc = document as Document & {
         webkitFullscreenElement?: Element | null
-        webkitFullscreenEnabled?: boolean
         webkitExitFullscreen?: () => Promise<void> | void
-      }
-      const rootEl = document.documentElement as HTMLElement & {
-        webkitRequestFullscreen?: () => Promise<void> | void
-        msRequestFullscreen?: () => Promise<void> | void
       }
       const containerEl = containerRef.current as (HTMLDivElement & {
         webkitRequestFullscreen?: () => Promise<void> | void
@@ -1020,67 +1030,44 @@ export function VideoPlayerModal({
         return
       }
 
-      const supportsNative = Boolean(
-        document.fullscreenEnabled || doc.webkitFullscreenEnabled
-      )
-
-      const tryContainerFullscreen = () => {
-        if (!containerEl) return
-        const reqContainer =
-          containerEl.requestFullscreen?.bind(containerEl) ||
-          containerEl.webkitRequestFullscreen?.bind(containerEl) ||
-          containerEl.msRequestFullscreen?.bind(containerEl)
-        if (reqContainer) {
-          try {
-            const res = reqContainer()
-            if (res && typeof (res as Promise<void>).then === 'function') {
-              ;(res as Promise<void>).catch(() => {
-                if (!supportsNative) setIsExpandedFallback(true)
-              })
-            }
-          } catch {
-            if (!supportsNative) setIsExpandedFallback(true)
-          }
-        } else if (!supportsNative) {
-          setIsExpandedFallback(true)
-        }
+      if (!containerEl) {
+        setIsExpandedFallback(true)
+        return
       }
 
-      if (rootEl.requestFullscreen) {
+      if (containerEl.requestFullscreen) {
         try {
-          const res = rootEl.requestFullscreen({ navigationUI: 'hide' })
+          const res = containerEl.requestFullscreen({ navigationUI: 'hide' })
           if (res && typeof (res as Promise<void>).then === 'function') {
             ;(res as Promise<void>).catch(() => {
-              tryContainerFullscreen()
+              setIsExpandedFallback(true)
             })
           }
         } catch {
-          tryContainerFullscreen()
+          setIsExpandedFallback(true)
         }
-      } else if (rootEl.webkitRequestFullscreen) {
+      } else if (containerEl.webkitRequestFullscreen) {
         try {
-          const res = rootEl.webkitRequestFullscreen()
+          const res = containerEl.webkitRequestFullscreen()
           if (res && typeof (res as Promise<void>).then === 'function') {
             ;(res as Promise<void>).catch(() => {
-              tryContainerFullscreen()
+              setIsExpandedFallback(true)
             })
           }
         } catch {
-          tryContainerFullscreen()
+          setIsExpandedFallback(true)
         }
-      } else if (rootEl.msRequestFullscreen) {
+      } else if (containerEl.msRequestFullscreen) {
         try {
-          const res = rootEl.msRequestFullscreen()
+          const res = containerEl.msRequestFullscreen()
           if (res && typeof (res as Promise<void>).then === 'function') {
             ;(res as Promise<void>).catch(() => {
-              tryContainerFullscreen()
+              setIsExpandedFallback(true)
             })
           }
         } catch {
-          tryContainerFullscreen()
+          setIsExpandedFallback(true)
         }
-      } else if (supportsNative) {
-        tryContainerFullscreen()
       } else {
         setIsExpandedFallback(true)
       }
@@ -1105,10 +1092,14 @@ export function VideoPlayerModal({
     }
   }, [])
 
-  // Keyboard shortcut: press F to toggle fullscreen while player modal is open
+  // Keyboard shortcuts: F toggles fullscreen, Escape exits CSS fallback fullscreen
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isExpandedFallback) {
+        setIsExpandedFallback(false)
+        return
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
       const tag = target?.tagName?.toUpperCase()
@@ -1122,7 +1113,7 @@ export function VideoPlayerModal({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, toggleFullscreen])
+  }, [isOpen, isExpandedFallback, toggleFullscreen])
 
   const handleSwitchServer = (providerId: string) => {
     setSelectedProviderId(providerId)
@@ -1174,10 +1165,10 @@ export function VideoPlayerModal({
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-          className={`player-fullscreen-container relative bg-black overflow-hidden shadow-2xl ${
+          className={`player-fullscreen-container bg-black overflow-hidden shadow-2xl ${
             isFullscreen
-              ? 'fixed inset-0 w-screen h-screen max-w-none max-h-none rounded-none border-0'
-              : 'w-full h-full md:w-[96vw] md:max-w-[1500px] md:h-[88vh] md:rounded-2xl border border-white/10'
+              ? 'is-expanded-fullscreen fixed inset-0 w-screen h-screen max-w-none max-h-none rounded-none border-0 z-[9999]'
+              : 'relative w-full h-full md:w-[96vw] md:max-w-[1500px] md:h-[88vh] md:rounded-2xl border border-white/10'
           }`}
         >
           {/* Invisible top-edge trigger to reveal controls bar in fullscreen */}
@@ -1810,12 +1801,13 @@ export function VideoPlayerModal({
                 key={`${playerUrl}-${loadAttempt}`}
                 src={playerUrl}
                 className="w-full h-full border-0 block"
+                allowFullScreen
                 sandbox={
                   urlSupportsSandbox(playerUrl)
                     ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
                     : undefined
                 }
-                allow="autoplay; encrypted-media; fullscreen *; picture-in-picture"
+                allow="autoplay *; encrypted-media *; fullscreen *; picture-in-picture *"
                 referrerPolicy="origin"
                 title={`Reproduzindo ${content.title}`}
                 style={{ border: 'none' }}
