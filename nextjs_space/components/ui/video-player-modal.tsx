@@ -1616,7 +1616,7 @@ export function VideoPlayerModal({
                 allowFullScreen
                 sandbox={
                   urlSupportsSandbox(playerUrl)
-                    ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-fullscreen'
+                    ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
                     : undefined
                 }
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture"

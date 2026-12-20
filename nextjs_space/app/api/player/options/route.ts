@@ -79,10 +79,9 @@ export async function GET(request: NextRequest) {
       superflixapi: 'SUPERFLIX',
     }
 
-    const wrapWatchPlayProxy = (rawUrl: string) => {
+    const normalizeWatchPlayUrl = (rawUrl: string) => {
       if (!rawUrl.includes('watchplay.shop')) return rawUrl
-      const normalized = rawUrl.replace('://v1.watchplay.shop', '://v2.watchplay.shop')
-      return `/api/player/proxy?url=${encodeURIComponent(normalized)}`
+      return rawUrl.replace('://v1.watchplay.shop', '://v2.watchplay.shop')
     }
 
     rawOptions.forEach((opt, idx) => {
@@ -90,8 +89,8 @@ export async function GET(request: NextRequest) {
       if (opt.embed.includes('superflixapi.boats') && rawOptions.length > 1) return
 
       seenUrls.add(opt.embed)
-      const wrappedEmbed = wrapWatchPlayProxy(opt.embed)
-      seenUrls.add(wrappedEmbed)
+      const normalizedEmbed = normalizeWatchPlayUrl(opt.embed)
+      seenUrls.add(normalizedEmbed)
       const isPt = (opt.lang || 'pt-br').toLowerCase().startsWith('pt')
       const normalizedLang: 'pt-br' | 'en-us' = isPt ? 'pt-br' : 'en-us'
       const rawId = (opt.id || `opt-${idx + 1}`).toLowerCase()
@@ -102,7 +101,7 @@ export async function GET(request: NextRequest) {
         label: opt.label || `Opção ${idx + 1}`,
         serverTag,
         lang: normalizedLang,
-        embedUrl: wrappedEmbed,
+        embedUrl: normalizedEmbed,
         adFree: opt.budget === 'success',
       }
 
@@ -117,7 +116,7 @@ export async function GET(request: NextRequest) {
     const rawWatchPlayUrl = isMovie
       ? `https://v2.watchplay.shop/movie/${imdbId || tmdbId}`
       : `https://v2.watchplay.shop/tvshow/${tmdbId}/${season}/${episode}`
-    const watchPlayUrl = wrapWatchPlayProxy(rawWatchPlayUrl)
+    const watchPlayUrl = normalizeWatchPlayUrl(rawWatchPlayUrl)
 
     const playerFlixHubUrl = isMovie
       ? `https://playerflix.ink/filme/${imdbId || tmdbId}`
