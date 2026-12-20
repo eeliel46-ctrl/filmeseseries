@@ -221,7 +221,19 @@
   }
 }
 
-/* True edge-to-edge fullscreen for video player container and embedded iframe */
+/* True edge-to-edge fullscreen for root document, video player container, and embedded iframe */
+html:fullscreen,
+html:-webkit-full-screen {
+  overflow: hidden !important;
+  background: #000 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html:fullscreen .player-fullscreen-container,
+html:-webkit-full-screen .player-fullscreen-container,
 .player-fullscreen-container:fullscreen,
 .player-fullscreen-container:-webkit-full-screen {
   width: 100vw !important;
@@ -235,6 +247,8 @@
   transform: none !important;
 }
 
+html:fullscreen .player-fullscreen-container iframe,
+html:-webkit-full-screen .player-fullscreen-container iframe,
 .player-fullscreen-container:fullscreen iframe,
 .player-fullscreen-container:-webkit-full-screen iframe {
   width: 100vw !important;

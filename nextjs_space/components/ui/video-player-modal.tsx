@@ -86,7 +86,9 @@ export function VideoPlayerModal({
   const [activeSeason, setActiveSeason] = useState<number>(season)
   const [activeEpisode, setActiveEpisode] = useState<number>(episode)
 
-  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false)
+  const [isExpandedFallback, setIsExpandedFallback] = useState(false)
+  const isFullscreen = isNativeFullscreen || isExpandedFallback
   const [showFullscreenHeader, setShowFullscreenHeader] = useState(true)
   const [playerUrl, setPlayerUrl] = useState<string>('')
   const [defaultProviderUrl, setDefaultProviderUrl] = useState<string>('')
@@ -153,6 +155,7 @@ export function VideoPlayerModal({
       setShowProviderMenu(false)
     } else {
       autoPlayNextLoadRef.current = false
+      setIsExpandedFallback(false)
     }
   }, [isOpen, content?.id, season, episode])
 
@@ -973,75 +976,126 @@ export function VideoPlayerModal({
     }
   }, [clearFullscreenHeaderTimer])
 
-  // Fullscreen Handler (with vendor-prefixed and viewport-wide CSS fallback)
-  const toggleFullscreen = useCallback(() => {
-    if (!containerRef.current) return
+  // Fullscreen Handler targeting root documentElement (with container fallback & clean native state sync)
+  const toggleFullscreen = useCallback(
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
 
-    const doc = document as Document & {
-      webkitFullscreenElement?: Element | null
-      webkitExitFullscreen?: () => Promise<void> | void
-    }
-    const el = containerRef.current as HTMLDivElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void
-      msRequestFullscreen?: () => Promise<void> | void
-    }
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null
+        webkitFullscreenEnabled?: boolean
+        webkitExitFullscreen?: () => Promise<void> | void
+      }
+      const rootEl = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void
+        msRequestFullscreen?: () => Promise<void> | void
+      }
+      const containerEl = containerRef.current as (HTMLDivElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void
+        msRequestFullscreen?: () => Promise<void> | void
+      }) | null
 
-    const fsEl = document.fullscreenElement || doc.webkitFullscreenElement
+      const fsEl = document.fullscreenElement || doc.webkitFullscreenElement
 
-    if (!fsEl && !isFullscreen) {
-      const request =
-        el.requestFullscreen?.bind(el) ||
-        el.webkitRequestFullscreen?.bind(el) ||
-        el.msRequestFullscreen?.bind(el)
+      if (fsEl) {
+        setIsExpandedFallback(false)
+        const exit =
+          document.exitFullscreen?.bind(document) ||
+          doc.webkitExitFullscreen?.bind(doc)
+        if (exit) {
+          try {
+            const result = exit()
+            if (result && typeof (result as Promise<void>).then === 'function') {
+              ;(result as Promise<void>).catch(() => {})
+            }
+          } catch {
+            // Native fullscreenchange event remains source of truth
+          }
+        }
+        return
+      }
 
-      if (request) {
+      if (isExpandedFallback) {
+        setIsExpandedFallback(false)
+        return
+      }
+
+      const supportsNative = Boolean(
+        document.fullscreenEnabled || doc.webkitFullscreenEnabled
+      )
+
+      const tryContainerFullscreen = () => {
+        if (!containerEl) return
+        const reqContainer =
+          containerEl.requestFullscreen?.bind(containerEl) ||
+          containerEl.webkitRequestFullscreen?.bind(containerEl) ||
+          containerEl.msRequestFullscreen?.bind(containerEl)
+        if (reqContainer) {
+          try {
+            const res = reqContainer()
+            if (res && typeof (res as Promise<void>).then === 'function') {
+              ;(res as Promise<void>).catch(() => {
+                if (!supportsNative) setIsExpandedFallback(true)
+              })
+            }
+          } catch {
+            if (!supportsNative) setIsExpandedFallback(true)
+          }
+        } else if (!supportsNative) {
+          setIsExpandedFallback(true)
+        }
+      }
+
+      if (rootEl.requestFullscreen) {
         try {
-          const result = request()
-          if (result && typeof (result as Promise<void>).then === 'function') {
-            ;(result as Promise<void>)
-              .then(() => setIsFullscreen(true))
-              .catch(() => setIsFullscreen(true))
-          } else {
-            setIsFullscreen(true)
+          const res = rootEl.requestFullscreen({ navigationUI: 'hide' })
+          if (res && typeof (res as Promise<void>).then === 'function') {
+            ;(res as Promise<void>).catch(() => {
+              tryContainerFullscreen()
+            })
           }
         } catch {
-          setIsFullscreen(true)
+          tryContainerFullscreen()
         }
-      } else {
-        setIsFullscreen(true)
-      }
-    } else if (fsEl) {
-      const exit =
-        document.exitFullscreen?.bind(document) ||
-        doc.webkitExitFullscreen?.bind(doc)
-
-      if (exit) {
+      } else if (rootEl.webkitRequestFullscreen) {
         try {
-          const result = exit()
-          if (result && typeof (result as Promise<void>).then === 'function') {
-            ;(result as Promise<void>)
-              .then(() => setIsFullscreen(false))
-              .catch(() => setIsFullscreen(false))
-          } else {
-            setIsFullscreen(false)
+          const res = rootEl.webkitRequestFullscreen()
+          if (res && typeof (res as Promise<void>).then === 'function') {
+            ;(res as Promise<void>).catch(() => {
+              tryContainerFullscreen()
+            })
           }
         } catch {
-          setIsFullscreen(false)
+          tryContainerFullscreen()
         }
+      } else if (rootEl.msRequestFullscreen) {
+        try {
+          const res = rootEl.msRequestFullscreen()
+          if (res && typeof (res as Promise<void>).then === 'function') {
+            ;(res as Promise<void>).catch(() => {
+              tryContainerFullscreen()
+            })
+          }
+        } catch {
+          tryContainerFullscreen()
+        }
+      } else if (supportsNative) {
+        tryContainerFullscreen()
       } else {
-        setIsFullscreen(false)
+        setIsExpandedFallback(true)
       }
-    } else {
-      setIsFullscreen(false)
-    }
-  }, [isFullscreen])
+    },
+    [isExpandedFallback]
+  )
 
   useEffect(() => {
     const doc = document as Document & {
       webkitFullscreenElement?: Element | null
     }
     const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement))
+      setIsNativeFullscreen(
+        Boolean(document.fullscreenElement || doc.webkitFullscreenElement)
+      )
     }
     document.addEventListener('fullscreenchange', handleFullscreenChange)
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
@@ -1050,6 +1104,25 @@ export function VideoPlayerModal({
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
     }
   }, [])
+
+  // Keyboard shortcut: press F to toggle fullscreen while player modal is open
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toUpperCase()
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault()
+        toggleFullscreen()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, toggleFullscreen])
 
   const handleSwitchServer = (providerId: string) => {
     setSelectedProviderId(providerId)
@@ -1110,7 +1183,7 @@ export function VideoPlayerModal({
           {/* Invisible top-edge trigger to reveal controls bar in fullscreen */}
           {isFullscreen && !showFullscreenHeader && !showEpisodeMenu && !showProviderMenu && (
             <div
-              className="absolute top-0 left-0 right-0 h-8 z-50"
+              className="absolute top-0 left-0 right-0 h-12 z-50"
               onMouseEnter={revealFullscreenHeader}
               onTouchStart={revealFullscreenHeader}
             />
@@ -1120,10 +1193,10 @@ export function VideoPlayerModal({
           <div
             onMouseEnter={revealFullscreenHeader}
             onMouseLeave={scheduleHideFullscreenHeader}
-            className={`absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/60 to-transparent p-4 transition-all duration-300 ${
+            className={`absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/60 to-transparent p-4 transition-opacity duration-150 ${
               isFullscreen && !showFullscreenHeader && !showEpisodeMenu && !showProviderMenu
-                ? 'opacity-0 -translate-y-full pointer-events-none'
-                : 'opacity-100 translate-y-0'
+                ? 'opacity-0 pointer-events-none'
+                : 'opacity-100 pointer-events-auto'
             }`}
           >
             <div className="flex items-center justify-between gap-4">
@@ -1453,19 +1526,29 @@ export function VideoPlayerModal({
                 </Button>
 
                 {/* Fullscreen Toggle */}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={toggleFullscreen}
-                  className="text-white hover:bg-white/15 rounded-full w-9 h-9 p-0"
-                  title={isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
+                <button
+                  type="button"
+                  onClick={(e) => toggleFullscreen(e)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-black uppercase tracking-wider border transition-all shadow-xl active:scale-95 cursor-pointer shrink-0 ${
+                    isFullscreen
+                      ? 'bg-netflix-red hover:bg-red-600 text-white border-red-400/50'
+                      : 'bg-white/15 hover:bg-white/25 text-white border-white/25'
+                  }`}
+                  title={isFullscreen ? 'Sair da Tela Cheia (F)' : 'Tela Cheia (F)'}
                 >
                   {isFullscreen ? (
-                    <Minimize className="w-4 h-4" />
+                    <>
+                      <Minimize className="w-4 h-4 shrink-0" />
+                      <span>Sair</span>
+                    </>
                   ) : (
-                    <Maximize className="w-4 h-4" />
+                    <>
+                      <Maximize className="w-4 h-4 shrink-0" />
+                      <span className="hidden sm:inline">Tela Cheia</span>
+                    </>
                   )}
-                </Button>
+                </button>
 
                 {/* Close Button */}
                 <Button
@@ -1727,7 +1810,6 @@ export function VideoPlayerModal({
                 key={`${playerUrl}-${loadAttempt}`}
                 src={playerUrl}
                 className="w-full h-full border-0 block"
-                allowFullScreen
                 sandbox={
                   urlSupportsSandbox(playerUrl)
                     ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
