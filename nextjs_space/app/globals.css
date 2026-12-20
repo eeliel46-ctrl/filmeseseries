@@ -220,3 +220,30 @@
     );
   }
 }
+
+/* True edge-to-edge fullscreen for video player container and embedded iframe */
+.player-fullscreen-container:fullscreen,
+.player-fullscreen-container:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+}
+
+.player-fullscreen-container:fullscreen iframe,
+.player-fullscreen-container:-webkit-full-screen iframe {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+}

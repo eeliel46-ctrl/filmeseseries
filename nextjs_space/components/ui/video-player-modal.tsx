@@ -87,6 +87,7 @@ export function VideoPlayerModal({
   const [activeEpisode, setActiveEpisode] = useState<number>(episode)
 
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [showFullscreenHeader, setShowFullscreenHeader] = useState(true)
   const [playerUrl, setPlayerUrl] = useState<string>('')
   const [defaultProviderUrl, setDefaultProviderUrl] = useState<string>('')
   const [selectedProviderId, setSelectedProviderId] = useState<string>(embedProviders[0].id)
@@ -129,6 +130,7 @@ export function VideoPlayerModal({
 
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const fullscreenHeaderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasNativeTimeRef = useRef(false)
   const hasPlaybackStartedRef = useRef(false)
   const autoAdvancedKeyRef = useRef<string>('')
@@ -934,26 +936,119 @@ export function VideoPlayerModal({
     setIframeError(false)
   }
 
-  // Fullscreen Handler
+  const clearFullscreenHeaderTimer = useCallback(() => {
+    if (fullscreenHeaderTimerRef.current) {
+      clearTimeout(fullscreenHeaderTimerRef.current)
+      fullscreenHeaderTimerRef.current = null
+    }
+  }, [])
+
+  const revealFullscreenHeader = useCallback(() => {
+    clearFullscreenHeaderTimer()
+    setShowFullscreenHeader(true)
+  }, [clearFullscreenHeaderTimer])
+
+  const scheduleHideFullscreenHeader = useCallback(() => {
+    clearFullscreenHeaderTimer()
+    if (isFullscreen && !showEpisodeMenu && !showProviderMenu) {
+      fullscreenHeaderTimerRef.current = setTimeout(() => {
+        setShowFullscreenHeader(false)
+      }, 2500)
+    }
+  }, [clearFullscreenHeaderTimer, isFullscreen, showEpisodeMenu, showProviderMenu])
+
+  useEffect(() => {
+    if (isFullscreen) {
+      clearFullscreenHeaderTimer()
+      setShowFullscreenHeader(false)
+    } else {
+      clearFullscreenHeaderTimer()
+      setShowFullscreenHeader(true)
+    }
+  }, [isFullscreen, clearFullscreenHeaderTimer])
+
+  useEffect(() => {
+    return () => {
+      clearFullscreenHeaderTimer()
+    }
+  }, [clearFullscreenHeaderTimer])
+
+  // Fullscreen Handler (with vendor-prefixed and viewport-wide CSS fallback)
   const toggleFullscreen = useCallback(() => {
     if (!containerRef.current) return
 
-    if (!document.fullscreenElement) {
-      containerRef.current
-        .requestFullscreen()
-        .then(() => setIsFullscreen(true))
-        .catch(() => setIsFullscreen(!isFullscreen))
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null
+      webkitExitFullscreen?: () => Promise<void> | void
+    }
+    const el = containerRef.current as HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void
+      msRequestFullscreen?: () => Promise<void> | void
+    }
+
+    const fsEl = document.fullscreenElement || doc.webkitFullscreenElement
+
+    if (!fsEl && !isFullscreen) {
+      const request =
+        el.requestFullscreen?.bind(el) ||
+        el.webkitRequestFullscreen?.bind(el) ||
+        el.msRequestFullscreen?.bind(el)
+
+      if (request) {
+        try {
+          const result = request()
+          if (result && typeof (result as Promise<void>).then === 'function') {
+            ;(result as Promise<void>)
+              .then(() => setIsFullscreen(true))
+              .catch(() => setIsFullscreen(true))
+          } else {
+            setIsFullscreen(true)
+          }
+        } catch {
+          setIsFullscreen(true)
+        }
+      } else {
+        setIsFullscreen(true)
+      }
+    } else if (fsEl) {
+      const exit =
+        document.exitFullscreen?.bind(document) ||
+        doc.webkitExitFullscreen?.bind(doc)
+
+      if (exit) {
+        try {
+          const result = exit()
+          if (result && typeof (result as Promise<void>).then === 'function') {
+            ;(result as Promise<void>)
+              .then(() => setIsFullscreen(false))
+              .catch(() => setIsFullscreen(false))
+          } else {
+            setIsFullscreen(false)
+          }
+        } catch {
+          setIsFullscreen(false)
+        }
+      } else {
+        setIsFullscreen(false)
+      }
     } else {
-      document.exitFullscreen().then(() => setIsFullscreen(false))
+      setIsFullscreen(false)
     }
   }, [isFullscreen])
 
   useEffect(() => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null
+    }
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement)
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement))
     }
     document.addEventListener('fullscreenchange', handleFullscreenChange)
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
+    }
   }, [])
 
   const handleSwitchServer = (providerId: string) => {
@@ -991,7 +1086,9 @@ export function VideoPlayerModal({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-0 md:p-4 backdrop-blur-xl"
+        className={`fixed inset-0 bg-black/95 z-50 flex items-center justify-center backdrop-blur-xl ${
+          isFullscreen ? 'p-0' : 'p-0 md:p-4'
+        }`}
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             handleCloseModal()
@@ -1004,14 +1101,31 @@ export function VideoPlayerModal({
           animate={{ scale: 1, opacity: 1 }}
           exit={{ scale: 0.95, opacity: 0 }}
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-          className={`relative bg-black overflow-hidden shadow-2xl border border-white/10 ${
+          className={`player-fullscreen-container relative bg-black overflow-hidden shadow-2xl ${
             isFullscreen
-              ? 'w-screen h-screen rounded-none'
-              : 'w-full h-full md:w-[96vw] md:max-w-[1500px] md:h-[88vh] md:rounded-2xl'
+              ? 'fixed inset-0 w-screen h-screen max-w-none max-h-none rounded-none border-0'
+              : 'w-full h-full md:w-[96vw] md:max-w-[1500px] md:h-[88vh] md:rounded-2xl border border-white/10'
           }`}
         >
+          {/* Invisible top-edge trigger to reveal controls bar in fullscreen */}
+          {isFullscreen && !showFullscreenHeader && !showEpisodeMenu && !showProviderMenu && (
+            <div
+              className="absolute top-0 left-0 right-0 h-8 z-50"
+              onMouseEnter={revealFullscreenHeader}
+              onTouchStart={revealFullscreenHeader}
+            />
+          )}
+
           {/* Top Controls Bar */}
-          <div className="absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/60 to-transparent p-4 transition-all duration-300">
+          <div
+            onMouseEnter={revealFullscreenHeader}
+            onMouseLeave={scheduleHideFullscreenHeader}
+            className={`absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/95 via-black/60 to-transparent p-4 transition-all duration-300 ${
+              isFullscreen && !showFullscreenHeader && !showEpisodeMenu && !showProviderMenu
+                ? 'opacity-0 -translate-y-full pointer-events-none'
+                : 'opacity-100 translate-y-0'
+            }`}
+          >
             <div className="flex items-center justify-between gap-4">
               {/* Title, Season/Episode (T & E) Dropdown & Metadata */}
               <div className="flex items-center space-x-3 min-w-0 relative">
@@ -1612,14 +1726,14 @@ export function VideoPlayerModal({
                 ref={iframeRef}
                 key={`${playerUrl}-${loadAttempt}`}
                 src={playerUrl}
-                className="w-full h-full border-0"
+                className="w-full h-full border-0 block"
                 allowFullScreen
                 sandbox={
                   urlSupportsSandbox(playerUrl)
                     ? 'allow-scripts allow-same-origin allow-forms allow-presentation'
                     : undefined
                 }
-                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                allow="autoplay; encrypted-media; fullscreen *; picture-in-picture"
                 referrerPolicy="origin"
                 title={`Reproduzindo ${content.title}`}
                 style={{ border: 'none' }}
